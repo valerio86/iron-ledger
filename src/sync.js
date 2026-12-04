@@ -113,7 +113,7 @@ async function start() {
     signIn: (email, pw) => A.signInWithEmailAndPassword(auth, email, pw).catch(e => { throw friendly(e); }),
     signUp: (email, pw) => A.createUserWithEmailAndPassword(auth, email, pw).catch(e => { throw friendly(e); }),
     reset: email => A.sendPasswordResetEmail(auth, email).catch(e => { throw friendly(e); }),
-    // For a script on the user's computer: it trades the refresh token for short-lived ID tokens and writes via REST
+    // The worker uses these: idToken for every call; connectorKey's refresh token is handed to it once per script key (setup.js)
     idToken: () => auth.currentUser.getIdToken(),
     connectorKey: () => ({ apiKey: config.apiKey, projectId: config.projectId, uid, refreshToken: auth.currentUser.refreshToken }),
     // Signing out removes the log from this device; it stays in the account

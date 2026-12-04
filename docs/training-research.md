@@ -15,6 +15,7 @@ Confidence: **strong** = several meta-analyses agree; **moderate** = one good me
 - It's due after 5 straight full weeks, or after 3 when two warning signs show together: 2+ stalled lifts, recovery trending down, or a joint running hot.
 - A deload week keeps the same number of lift days, halves the sets, uses about 90% weight (held when the plate step is too coarse), and stops 3–4 reps short of failure. Cardio is easy, with no long-session build.
 - Deload sessions are left out of progression and stall checks.
+- **Breaks (`break-weeks`):** a quiet week (under 60% of a typical full week, which is the better half of the last 8 non-deload weeks, so ramp-up and quiet weeks can't drag it down) also ends the run of hard weeks: it clears fatigue, even though it isn't the better choice (Coleman 2024 above). A short break (sets missing adding up to at most 1.5 typical weeks, so about a week and a half off) is left out of the "usual week", like a deload: that much time off doesn't lower what tendons and joints can handle, so the week back shouldn't read as a spike. A longer layoff stays in, so coming back does read as a step up. Coming back from a short break gets one "Welcome back" coach line (after a normal or deload week, 4+ weeks into training); the weekly grid marks quiet weeks "off" without amber.
 
 ## 2. Volume (sets per muscle per week)
 

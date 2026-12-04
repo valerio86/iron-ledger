@@ -284,6 +284,9 @@ table.vt th:first-child, table.vt td:first-child { text-align: left; font-family
 .sw.dlt { width: 0; height: 12px; border-left: 2px dashed var(--good); border-radius: 0; }
 .mw .h.dl { color: var(--fg); font-weight: 600; }
 .mw .c.dl { outline: 1px dashed var(--muted); outline-offset: -1px; }
+.mw .h.brk { color: var(--muted); font-style: italic; }
+.mw .c.brk { opacity: .55; }
+.sw.brkw { background: color-mix(in srgb, var(--muted) 14%, transparent); opacity: .55; }
 .sw.dlw { background: color-mix(in srgb, var(--muted) 14%, transparent); outline: 1px dashed var(--muted); outline-offset: -1px; }
 .chart .dlband { fill: var(--muted); opacity: .12; }
 .chart circle.ghost { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }

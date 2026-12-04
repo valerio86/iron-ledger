@@ -379,6 +379,35 @@ function run() {
     near(dl.u, plain.u); near(dl.j, plain.j);
     eq(usualWeeks(today).length, 4, "no deload → all four weeks");
   });
+  // Breaks: steady training with days lo..hi ago left empty
+  const gap = (lo, hi, weeks = 6) => { const s = steadyWeeks(weeks); for (let i = lo; i <= hi; i++) delete s[ago(i)]; return s; };
+  test("breaks: a week off is left out of usual and restarts the deload clock", () => {
+    const plain = scene({ sessions: steadyWeeks(6), settings: bigGear }, () => ({ u: usualAvg(today, totalSets), j: jointRatios(today).lowerBack.usual }));
+    scene({ sessions: gap(8, 14), settings: bigGear }, () => {
+      const close = (a, b) => ok(a >= b * .9 && a <= b * 1.1, `${a} vs ${b}`);   // weeks alternate 3 and 4 sessions
+      close(usualAvg(today, totalSets), plain.u); close(jointRatios(today).lowerBack.usual, plain.j);
+      eq(usualWeeks(today).length, 3, "the quiet week is out");
+      ok(hardWeeks(today) <= 1, "clock restarted"); eq(deloadDue(today), null);
+    });
+    // Straddling two windows still adds up to about one week missing
+    scene({ sessions: gap(4, 10), settings: bigGear }, () => { const u = usualAvg(addDays(today, 7), totalSets); ok(u >= plain.u * .9, `${u} vs ${plain.u}`); });
+  });
+  test("breaks: a longer layoff counts, so coming back reads as a step up", () => {
+    const plain = scene({ sessions: steadyWeeks(6), settings: bigGear }, () => usualAvg(today, totalSets));
+    scene({ sessions: gap(8, 21), settings: bigGear }, () => { ok(usualAvg(today, totalSets) < plain * .7, "usual drops"); eq(usualWeeks(today).length, 4); });
+  });
+  test("breaks: welcome back once you're lifting again, until Got it", () => {
+    const has = st => scene(st, () => coach(today).msgs.some(m => m.id === "break"));
+    ok(has({ sessions: gap(8, 14), settings: bigGear }), "back after a week off");
+    ok(!has({ sessions: gap(1, 7), settings: bigGear }), "still off: no welcome yet");
+    ok(!has({ sessions: gap(8, 21), settings: bigGear }), "not after a layoff");
+    ok(!has({ sessions: steadyWeeks(6), settings: bigGear }), "no break");
+    ok(!has({ sessions: gap(8, 14), settings: { ...bigGear, breakAck: ago(1) } }), "acknowledged");
+    ok(!has({ sessions: gap(8, 14), settings: { ...bigGear, deloads: [{ start: ago(14), end: ago(8) }] } }), "a deload isn't a break");
+  });
+  test("breaks: weekly grid marks the light week, without amber", () => scene({ sessions: gap(8, 14), settings: bigGear }, () => {
+    const h = renderMuscleWeeks(today); ok(h.includes("h brk"), "header"); ok(h.includes("Light week"), "legend"); ok(!/c lo brk/.test(h), "no amber");
+  }));
   test("deload charts: joint and muscle targets only in a deload", () => {
     scene({ sessions: steadyWeeks(6), settings: bigGear }, () => { eq(jointRatios(today).lowerBack.target, null); ok(!renderJointBars(today).includes("dlt")); });
     scene({ sessions: steadyWeeks(6), settings: dlWeek }, () => {

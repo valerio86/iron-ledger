@@ -1040,12 +1040,40 @@ function deloadScale(from, to) {
   if (!sh || !(deloadDay(to) || (sh >= .5 && to < dayKey(new Date())))) return 1;
   return 1 - sh * (1 - DELOAD_VOL);
 }
+// A quiet week: under QUIET of a usual week's sets. A short break (about a week's worth of sets missing, at most
+// BREAK_WEEKS) is left out of "usual", like a deload: a week off doesn't lower what your body can handle. A longer layoff
+// does, so then the quiet weeks count and the weeks back read as the step up they are.
+const QUIET = .6, BREAK_WEEKS = 1.25;
 // The 7-day weeks behind "usual": weeks first…first+3 back from day ([from, to]), leaving out any that touch a deload,
-// which is light on purpose and would make the week after it look like a spike. All four when every one does.
+// which is light on purpose and would make the week after it look like a spike, and a short break (above). All four when
+// every one is left out.
 function usualWeeks(day, first = 1) {
   const all = [0, 1, 2, 3].map(i => { const k = first + i; return [addDays(day, -7 * k - 6), addDays(day, -7 * k)]; });
-  const full = all.filter(([f, t]) => !deloadShare(f, t));
+  let full = all.filter(([f, t]) => !deloadShare(f, t));
+  if (full.length >= 2) {
+    const v = full.map(([f, t]) => totalSets(f, t)), s = [...v].sort((a, b) => a - b), m = s.length >> 1;
+    const ref = s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;   // median: one quiet week can't drag the yardstick down
+    const quiet = v.map(x => ref > 0 && x < ref * QUIET);
+    const missing = v.reduce((a, x, i) => a + (quiet[i] ? ref - x : 0), 0);
+    if (missing && missing <= ref * BREAK_WEEKS) full = full.filter((_, i) => !quiet[i]);
+  }
   return full.length ? full : all;
+}
+// A week well under the usual one (a break or a layoff, not a deload). Ends a run of hard weeks, like a deload does.
+function quietWeek(from, to) {
+  if (deloadShare(from, to)) return false;
+  const base = usualAvg(to, totalSets);
+  return base > 0 && totalSets(from, to) < base * QUIET;
+}
+// A recent short break, for the welcome back: a quiet week ending in the last 7 days, after 2+ weeks of full training.
+// A longer layoff (the week before it quiet too) doesn't count: easing back in is right then.
+function recentBreak(day) {
+  for (const i of [0, 1]) {
+    const to = addDays(day, -7 * i), from = addDays(to, -6);
+    if (!quietWeek(from, to)) continue;
+    return hardWeeks(addDays(from, -1)) >= 2 ? { from, to } : null;
+  }
+  return null;
 }
 // Average of f(from, to) over those weeks; f returns a number or an object of numbers
 function usualAvg(day, f, first = 1) {
@@ -1063,10 +1091,9 @@ function deloadRanges() {
 function hardWeeks(day) {
   let n = 0;
   for (let i = 0; i < 10; i++) {
-    const end = addDays(day, -7 * i), from = addDays(end, -6), v = totalSets(from, end);
-    const base = usualAvg(end, totalSets);
-    if ((base > 0 && v < base * .6) || (S.settings.deloads || []).some(d => d.start <= end && d.end >= from)) break;
-    if (v > 0) n++;
+    const end = addDays(day, -7 * i), from = addDays(end, -6);
+    if ((S.settings.deloads || []).some(d => d.start <= end && d.end >= from) || quietWeek(from, end)) break;
+    if (totalSets(from, end) > 0) n++;
   }
   return n;
 }
@@ -1770,6 +1797,11 @@ function coach(day) {
     ${isToday ? `<div class="swaps"><button class="chipbtn" data-act="deload-end">End it early</button></div>` : ""}` });
   else if (due) msgs.push({ k: "ask", lvl: "warn", ic: "↓", t: `${srcBtn("deload")} <b>Time for a deload week.</b> ${due.early ? `${due.weeks} weeks of full training, and ${due.signs.join(" and ")}.` : `${due.weeks} straight weeks of full training.`} For the next 7 days: the same lifts with half the sets at about 90% weight, easy cardio only. You'll come back stronger.
     <div class="swaps"><button class="chipbtn primary" data-act="deload-start">Start deload week</button><button class="chipbtn" data-act="deload-snooze">Not yet</button></div>` });
+  // Back from a short break: it counts as recovery, and it isn't held against the weeks after it
+  const brk = isToday && !dl && !due && recentBreak(day);
+  if (brk && !(S.settings.breakAck > addDays(day, -14)) && [0, 1, 2].some(i => liftedOn(addDays(day, -i))))
+    msgs.push({ k: "today", id: "break", lvl: "info", ic: "↺", t: `${srcBtn("deload")} <b>Welcome back.</b> A light week counts as recovery, so the deload clock has started again. It's left out of your usual week too, so getting back to normal won't show up as a spike. You won't have lost strength in a week, so pick up where you left off.
+    <div class="swaps"><button class="chipbtn" data-act="breakack">Got it</button></div>` });
 
   // A new block after a deload: a chance to change a main lift (balanced sessions), and to bring back what you set aside
   if (isToday && !dl) {
@@ -2872,22 +2904,23 @@ function renderMuscleWeeks(today) {
   const start = firstDay(); if (!start) return "";
   const N = 8, weeks = [];
   for (let i = N - 1; i >= 0; i--) { const end = addDays(today, -7 * i); weeks.push({ end, sp: end >= start ? setsPerMuscle(addDays(end, -6), end) : null, s: deloadScale(addDays(end, -6), end) }); }
-  const anyDl = weeks.some(w => w.sp && w.s < 1);
+  for (const w of weeks) w.brk = !!w.sp && w.s >= 1 && addDays(w.end, -6) >= start && quietWeek(addDays(w.end, -6), w.end);
+  const anyDl = weeks.some(w => w.sp && w.s < 1), anyBrk = weeks.some(w => w.brk);
   const ms = Object.keys(MUSCLES).filter(m => MUSCLES[m].lo > 0 || weeks.some(w => w.sp?.[m] >= .5));
-  const head = `<span></span>${weeks.map((w, i) => `<span class="h${w.s < 1 ? " dl" : ""}"${w.s < 1 ? ` title="Deload week"` : ""}>${i === N - 1 ? "now" : i % 2 ? (w.s < 1 ? "DL" : "") : fmtDay(w.end, { month: "numeric", day: "numeric" })}</span>`).join("")}`;
+  const head = `<span></span>${weeks.map((w, i) => `<span class="h${w.s < 1 ? " dl" : w.brk ? " brk" : ""}"${w.s < 1 ? ` title="Deload week"` : w.brk ? ` title="Light week: a break"` : ""}>${i === N - 1 ? "now" : i % 2 ? (w.s < 1 ? "DL" : w.brk ? "off" : "") : fmtDay(w.end, { month: "numeric", day: "numeric" })}</span>`).join("")}`;
   const rows = ms.map(m => { const M = MUSCLES[m];
     return `<span class="n${inRange(m, weeks[N - 1].sp?.[m] ?? 0, weeks[N - 1].s) ? " inrange" : ""}" title="Target ${M.lo}–${M.hi} sets a week">${M.n}</span>` + weeks.map(w => {
       if (!w.sp) return `<span class="c na"></span>`;
       // A deload week is judged against its own, lower target: under it is the point, not a gap
-      const v = w.sp[m], s = w.s, cls = v > M.hi * (s < 1 ? DELOAD_SLACK * s : 1) ? "hi" : inRange(m, v, s) || (s < 1 && v >= .5 && v <= M.hi * s) ? "ok" : s < 1 ? "" : M.lo ? "lo" : "";
+      const v = w.sp[m], s = w.s, cls = v > M.hi * (s < 1 ? DELOAD_SLACK * s : 1) ? "hi" : inRange(m, v, s) || (s < 1 && v >= .5 && v <= M.hi * s) ? "ok" : s < 1 || w.brk ? "" : M.lo ? "lo" : "";
       const tgt = s < 1 ? `deload target ${(M.lo * s).toFixed(1)}–${(M.hi * s).toFixed(1)}` : `target ${M.lo}–${M.hi}`;
-      return `<span class="c ${cls}${s < 1 ? " dl" : ""}" title="${M.n}, week to ${fmtDay(w.end, { month: "short", day: "numeric" })}: ${v.toFixed(1)} sets (${tgt})">${v >= .5 ? Math.round(v) : "·"}</span>`;
+      return `<span class="c ${cls}${s < 1 ? " dl" : w.brk ? " brk" : ""}" title="${M.n}, week to ${fmtDay(w.end, { month: "short", day: "numeric" })}: ${v.toFixed(1)} sets (${w.brk ? "a light week" : tgt})">${v >= .5 ? Math.round(v) : "·"}</span>`;
     }).join(""); }).join("");
   return `
     <section class="block">
       <h2>Sets per muscle · weekly trend ${srcBtn("volume")}</h2>
       <p class="small muted" style="margin:0">Each column is the 7 days ending on that date; "now" is the past 7 days. Counted the same way as on the Week tab. Watch for a muscle that stays amber week after week.</p>
-      <div class="legend small"><span><i class="sw ok"></i>In range</span><span><i class="sw lo"></i>Below range</span><span><i class="sw hi"></i>Over the cap</span>${anyDl ? `<span><i class="sw dlw"></i>Deload week (judged against about half the range)</span>` : ""}</div>
+      <div class="legend small"><span><i class="sw ok"></i>In range</span><span><i class="sw lo"></i>Below range</span><span><i class="sw hi"></i>Over the cap</span>${anyDl ? `<span><i class="sw dlw"></i>Deload week (judged against about half the range)</span>` : ""}${anyBrk ? `<span><i class="sw brkw"></i>Light week (a break, not a gap)</span>` : ""}</div>
       <div class="mw">${head}${rows}</div>
     </section>`;
 }
@@ -3712,7 +3745,8 @@ document.addEventListener("click", async ev => {
       render(); await saveDoc("settings/main", S.settings);
       toast(`Deload week until ${fmtDay(end, { weekday: "long" })}`); break;
     }
-    case "deload-snooze": S.settings = { ...S.settings, deloadSnooze: addDays(S.day, 4) }; render(); await saveDoc("settings/main", S.settings); toast("I'll ask again in a few days"); break;
+    case "breakack": S.settings = { ...S.settings, breakAck: S.day }; render(); await saveDoc("settings/main", S.settings); break;
+    case "deload-snooze":S.settings = { ...S.settings, deloadSnooze: addDays(S.day, 4) }; render(); await saveDoc("settings/main", S.settings); toast("I'll ask again in a few days"); break;
     case "deload-end": {
       // Today goes back to normal: the deload ends yesterday, or disappears if it only started today
       const ds = [...(S.settings.deloads || [])], k = ds.findIndex(d => d.start <= S.day && S.day <= d.end);

@@ -405,6 +405,13 @@ function run() {
     ok(!has({ sessions: gap(8, 14), settings: { ...bigGear, breakAck: ago(1) } }), "acknowledged");
     ok(!has({ sessions: gap(8, 14), settings: { ...bigGear, deloads: [{ start: ago(14), end: ago(8) }] } }), "a deload isn't a break");
   });
+  test("breaks: a half week then a week off, right after a deload, still gets the welcome back", () => {
+    const ss = gap(2, 8, 8); Object.assign(ss, session(today, entry("deadlift", 50, 5)));
+    scene({ sessions: ss, settings: { ...bigGear, deloads: [{ start: ago(27), end: ago(21) }] } }, () => {
+      ok(recentBreak(today), "break found"); ok(coach(today).msgs.some(m => m.id === "break"), "welcome back");
+      ok(!usualWeeks(addDays(today, 7)).some(([f, t]) => t === today || t === ago(7)), "neither quiet week in usual");
+    });
+  });
   test("breaks: weekly grid marks the light week, without amber", () => scene({ sessions: gap(8, 14), settings: bigGear }, () => {
     const h = renderMuscleWeeks(today); ok(h.includes("h brk"), "header"); ok(h.includes("Light week"), "legend"); ok(!/c lo brk/.test(h), "no amber");
   }));

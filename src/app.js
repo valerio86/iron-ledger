@@ -1040,40 +1040,54 @@ function deloadScale(from, to) {
   if (!sh || !(deloadDay(to) || (sh >= .5 && to < dayKey(new Date())))) return 1;
   return 1 - sh * (1 - DELOAD_VOL);
 }
-// A quiet week: under QUIET of a usual week's sets. A short break (about a week's worth of sets missing, at most
-// BREAK_WEEKS) is left out of "usual", like a deload: a week off doesn't lower what your body can handle. A longer layoff
-// does, so then the quiet weeks count and the weeks back read as the step up they are.
-const QUIET = .6, BREAK_WEEKS = 1.25;
+// A quiet week: under QUIET of a typical full week's sets. A short break (missing sets adding up to at most BREAK_WEEKS
+// typical weeks) is left out of "usual", like a deload: a week off doesn't lower what your body can handle. A longer
+// layoff does, so then the quiet weeks count and the weeks back read as the step up they are.
+const QUIET = .6, BREAK_WEEKS = 1.5;
+// The 7-day window k weeks back from day, as [from, to]
+function weekWin(day, k) { const to = addDays(day, -7 * k); return [addDays(to, -6), to]; }
+// A typical full week's sets: the better half of the 8 weeks first…first+7 back (deloads and weeks before you started
+// left out), so ramp-up weeks and the quiet weeks themselves can't drag the yardstick down.
+function typicalWeek(day, first = 1) {
+  const start = firstDay(); if (!start) return 0;
+  const v = [0, 1, 2, 3, 4, 5, 6, 7].map(i => weekWin(day, first + i)).filter(([f, t]) => t >= start && !deloadShare(f, t))
+    .map(([f, t]) => totalSets(f, t)).sort((a, b) => b - a);
+  const top = v.slice(0, Math.ceil(v.length / 2));
+  return top.length ? top.reduce((a, b) => a + b, 0) / top.length : 0;
+}
 // The 7-day weeks behind "usual": weeks first…first+3 back from day ([from, to]), leaving out any that touch a deload,
 // which is light on purpose and would make the week after it look like a spike, and a short break (above). All four when
 // every one is left out.
 function usualWeeks(day, first = 1) {
-  const all = [0, 1, 2, 3].map(i => { const k = first + i; return [addDays(day, -7 * k - 6), addDays(day, -7 * k)]; });
+  const all = [0, 1, 2, 3].map(i => weekWin(day, first + i));
   let full = all.filter(([f, t]) => !deloadShare(f, t));
-  if (full.length >= 2) {
-    const v = full.map(([f, t]) => totalSets(f, t)), s = [...v].sort((a, b) => a - b), m = s.length >> 1;
-    const ref = s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;   // median: one quiet week can't drag the yardstick down
-    const quiet = v.map(x => ref > 0 && x < ref * QUIET);
+  const ref = typicalWeek(day, first);
+  if (ref > 0 && full.length >= 2) {
+    const v = full.map(([f, t]) => totalSets(f, t)), quiet = v.map(x => x < ref * QUIET);
     const missing = v.reduce((a, x, i) => a + (quiet[i] ? ref - x : 0), 0);
     if (missing && missing <= ref * BREAK_WEEKS) full = full.filter((_, i) => !quiet[i]);
   }
   return full.length ? full : all;
 }
-// A week well under the usual one (a break or a layoff, not a deload). Ends a run of hard weeks, like a deload does.
+// A week well under a typical one (a break or a layoff, not a deload). Ends a run of hard weeks, like a deload does.
 function quietWeek(from, to) {
   if (deloadShare(from, to)) return false;
-  const base = usualAvg(to, totalSets);
-  return base > 0 && totalSets(from, to) < base * QUIET;
+  const ref = typicalWeek(to);
+  return ref > 0 && totalSets(from, to) < ref * QUIET;
 }
-// A recent short break, for the welcome back: a quiet week ending in the last 7 days, after 2+ weeks of full training.
-// A longer layoff (the week before it quiet too) doesn't count: easing back in is right then.
+// A recent short break, for the welcome back: a run of quiet weeks touching the last 14 days, after a normal week or a
+// deload, 4+ weeks into training. A longer layoff (more than BREAK_WEEKS of sets missing) doesn't count: easing back in
+// is right then.
 function recentBreak(day) {
-  for (const i of [0, 1]) {
-    const to = addDays(day, -7 * i), from = addDays(to, -6);
-    if (!quietWeek(from, to)) continue;
-    return hardWeeks(addDays(from, -1)) >= 2 ? { from, to } : null;
-  }
-  return null;
+  const q = k => quietWeek(...weekWin(day, k));
+  let i = 0; while (i < 2 && !q(i)) i++;
+  if (i === 2) return null;
+  let j = i; while (j < i + 3 && q(j)) j++;
+  if (q(j)) return null;   // quiet for a month: a layoff
+  const from = weekWin(day, j - 1)[0], to = weekWin(day, i)[1], first = firstDay();
+  if (!first || daysBetween(first, from) < 28) return null;
+  const ref = typicalWeek(day, j), missing = [...Array(j - i)].reduce((a, _, n) => a + Math.max(0, ref - totalSets(...weekWin(day, i + n))), 0);
+  return missing <= ref * BREAK_WEEKS ? { from, to } : null;
 }
 // Average of f(from, to) over those weeks; f returns a number or an object of numbers
 function usualAvg(day, f, first = 1) {

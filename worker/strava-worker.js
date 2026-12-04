@@ -7,6 +7,15 @@
      GET  /strava/activities ?after=<unix seconds>  → the user's activities (trimmed), refreshing tokens as needed
      POST /strava/zone2      {ids, lo, hi, bout} → minutes spent between lo and hi bpm in bouts of `bout`+ minutes, per activity
      POST /strava/disconnect → revoke access at Strava and forget the tokens
+     POST /connector/create  {name, refreshToken, apiKey} → a new script key that can write only connectors/<name>
+     GET  /connector/list    → your script keys: id, name, created, last used
+     POST /connector/revoke  {id} → delete a script key; it stops working at once
+
+   Script keys (Connect a script in the app): a script on the user's computer sends Authorization: Connector <key> to
+     POST /connector/push    {data} → writes data to connectors/<name> in that user's log
+   from any origin (no browser involved). The worker keeps the user's Firebase refresh token with the key (KV, under
+   ck:<sha-256 of the key>) and the key itself is never stored, so revoking a key ends that script's access without
+   touching the user's sign-in. Index of a user's keys: cks:<uid>.
 
    Settings (Cloudflare dashboard → the worker → Settings → Variables and Secrets / Bindings):
      STRAVA_CLIENT_ID      text
@@ -28,6 +37,7 @@ export default {
     } : {};
     const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...cors } });
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (new URL(req.url).pathname === "/connector/push" && req.method === "POST") return connectorPush(req, env);
     if (!cors["Access-Control-Allow-Origin"]) return json({ error: "origin_not_allowed" }, 403);
 
     let uid;
@@ -83,6 +93,31 @@ export default {
         await env.TOKENS.delete(uid);
         return json({ ok: true });
       }
+      if (url.pathname === "/connector/create" && req.method === "POST") {
+        const { name, refreshToken, apiKey } = await req.json();
+        if (!CONNECTOR_NAME.test(name || "") || name === "strava") return json({ error: "bad_name" }, 400);
+        if (typeof refreshToken !== "string" || typeof apiKey !== "string") return json({ error: "bad_request" }, 400);
+        const t = await idTokenFor(refreshToken, apiKey);   // the token must be this user's
+        if (!t || t.uid !== uid) return json({ error: "bad_token" }, 400);
+        const list = await keyIndex(env, uid);
+        if (list.length >= CONNECTOR_MAX) return json({ error: "too_many_keys" }, 400);
+        const key = "ilc_" + b64urlEnc(crypto.getRandomValues(new Uint8Array(32))), h = await sha256(key), created = new Date().toISOString();
+        await env.TOKENS.put("ck:" + h, JSON.stringify({ uid, name, rt: refreshToken, apiKey, created }));
+        await env.TOKENS.put("cks:" + uid, JSON.stringify([...list, { h, name, created }]));
+        return json({ key, id: h.slice(0, 16), name });
+      }
+      if (url.pathname === "/connector/list" && req.method === "GET") {
+        const keys = [];
+        for (const k of await keyIndex(env, uid)) { const rec = JSON.parse(await env.TOKENS.get("ck:" + k.h) || "null"); if (rec) keys.push({ id: k.h.slice(0, 16), name: k.name, created: k.created, last: rec.last || null }); }
+        return json({ keys });
+      }
+      if (url.pathname === "/connector/revoke" && req.method === "POST") {
+        const { id } = await req.json(), list = await keyIndex(env, uid), k = list.find(x => x.h.slice(0, 16) === id);
+        if (!k) return json({ error: "not_found" }, 404);
+        await env.TOKENS.delete("ck:" + k.h);
+        await env.TOKENS.put("cks:" + uid, JSON.stringify(list.filter(x => x !== k)));
+        return json({ ok: true });
+      }
       return json({ error: "not_found" }, 404);
     } catch (e) {
       console.error(url.pathname, e.message);   // details stay in the worker's logs, not in the browser
@@ -90,6 +125,56 @@ export default {
     }
   },
 };
+
+/* ---------- Script keys ---------- */
+const CONNECTOR_NAME = /^[a-z0-9-]{1,24}$/, CONNECTOR_MAX = 10, DOC_MAX = 200000;
+async function keyIndex(env, uid) { return JSON.parse(await env.TOKENS.get("cks:" + uid) || "[]"); }
+async function sha256(s) { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, "0")).join(""); }
+function b64urlEnc(bytes) { return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+// Trade a Firebase refresh token for a 1-hour ID token: { token, uid }, or null when the token is no longer valid
+async function idTokenFor(refreshToken, apiKey) {
+  const r = await fetch(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(apiKey)}`, { method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken }) });
+  if (r.status === 400 || r.status === 401 || r.status === 403) return null;
+  if (!r.ok) throw new Error(`securetoken ${r.status}`);
+  const j = await r.json(); return { token: j.id_token, uid: j.user_id };
+}
+// A script's write. Plain JSON responses with no CORS: browsers can't call this, scripts don't need to.
+async function connectorPush(req, env) {
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  try {
+    const key = /^Connector (ilc_[A-Za-z0-9_-]{40,})$/.exec(req.headers.get("Authorization") || "")?.[1];
+    if (!key) return json({ error: "unauthenticated" }, 401);
+    const h = await sha256(key), rec = JSON.parse(await env.TOKENS.get("ck:" + h) || "null");
+    if (!rec) return json({ error: "unauthenticated" }, 401);   // unknown or revoked
+    const body = await req.json().catch(() => null), d = body && JSON.stringify(body.data);
+    if (body?.check === true) {   // --check: is the key alive? Nothing is written
+      const t = await idTokenFor(rec.rt, rec.apiKey);
+      return t && t.uid === rec.uid ? json({ ok: true, path: "connectors/" + rec.name }) : json({ error: "key_expired" }, 401);
+    }
+    if (!d || body.data === null || typeof body.data !== "object") return json({ error: "bad_request" }, 400);
+    if (d.length > DOC_MAX) return json({ error: "too_large" }, 413);
+    const t = await idTokenFor(rec.rt, rec.apiKey);
+    if (!t || t.uid !== rec.uid) {   // signed-in session gone (account deleted or disabled): the key can never work again
+      await env.TOKENS.delete("ck:" + h);
+      await env.TOKENS.put("cks:" + rec.uid, JSON.stringify((await keyIndex(env, rec.uid)).filter(x => x.h !== h)));
+      return json({ error: "key_expired" }, 401);
+    }
+    const project = env.FIREBASE_PROJECT_ID, path = "connectors/" + rec.name;
+    const name = `projects/${project}/databases/(default)/documents/users/${rec.uid}/docs/${encodeURIComponent(path)}`;
+    const r = await fetch(`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents:commit`, { method: "POST",
+      headers: { Authorization: `Bearer ${t.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ writes: [{ update: { name, fields: { p: { stringValue: path }, d: { stringValue: d }, at: { integerValue: String(Date.now()) }, del: { booleanValue: false } } },
+        updateTransforms: [{ fieldPath: "sat", setToServerValue: "REQUEST_TIME" }] }] }) });
+    if (!r.ok) { console.error("push firestore", r.status, (await r.text()).slice(0, 200)); return json({ error: "write_failed" }, 502); }
+    const now = new Date().toISOString();
+    if (!rec.last || Date.parse(now) - Date.parse(rec.last) > 36e5) await env.TOKENS.put("ck:" + h, JSON.stringify({ ...rec, last: now }));   // "last used", to the hour
+    return json({ ok: true, path });
+  } catch (e) {
+    console.error("/connector/push", e.message);
+    return json({ error: "server_error" }, 500);
+  }
+}
 
 const ZONE2_MAX = 10;
 // Minutes in [lo, hi] bpm, counting only bouts with at least `bout` minutes in zone. A dip out of zone of up to a minute

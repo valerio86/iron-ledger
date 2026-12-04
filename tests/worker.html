@@ -34,6 +34,42 @@ try {
   [st] = await call(tampered); ok(st === 401, "tampered claims → 401", st);
   const r = await W.fetch(req("https://w/strava/zone2", await token(), "POST", "{bad"), { ...env, TOKENS: { get: async () => JSON.stringify({ access_token: "a", expires_at: now + 9999 }) } });
   const rj = await r.json(); ok(r.status === 500 && !("detail" in rj), "server error has no details", JSON.stringify(rj));
+
+  // Script keys: fake KV, Google's token service and Firestore
+  const kv = new Map(), KV = { get: async k => kv.get(k) ?? null, put: async (k, v) => { kv.set(k, v); }, delete: async k => { kv.delete(k); } };
+  let rtUser = "u1", rtDead = false, writes = [];
+  const prevFetch = window.fetch;
+  window.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.startsWith("https://securetoken.googleapis.com/")) return rtDead ? new Response('{"error":{"message":"TOKEN_EXPIRED"}}', { status: 400 }) : new Response(JSON.stringify({ id_token: "idt", user_id: rtUser }));
+    if (u.startsWith("https://firestore.googleapis.com/")) { writes.push({ url: u, auth: opts.headers.Authorization, body: JSON.parse(opts.body) }); return new Response("{}"); }
+    return prevFetch(url, opts);
+  };
+  const cenv = { ...env, TOKENS: KV };
+  const authed = async (path, body) => { const r = await W.fetch(req("https://w" + path, await token(), body ? "POST" : "GET", body ? JSON.stringify(body) : ""), cenv); return [r.status, await r.json()]; };
+  const push = async (key, data) => { const r = await W.fetch({ url: "https://w/connector/push", method: "POST", headers: new Headers(key ? { Authorization: "Connector " + key } : {}), json: async () => ({ data }) }, cenv); return [r.status, await r.json()]; };
+  [st, j] = await authed("/connector/create", { name: "Garmin!", refreshToken: "rt", apiKey: "ak" }); ok(st === 400 && j.error === "bad_name", "key: bad name refused", st);
+  [st, j] = await authed("/connector/create", { name: "strava", refreshToken: "rt", apiKey: "ak" }); ok(st === 400, "key: strava is reserved", st);
+  rtUser = "u2"; [st, j] = await authed("/connector/create", { name: "garmin", refreshToken: "rt", apiKey: "ak" }); ok(st === 400 && j.error === "bad_token", "key: someone else's token refused", st); rtUser = "u1";
+  [st, j] = await authed("/connector/create", { name: "garmin", refreshToken: "rt", apiKey: "ak" });
+  const key = j.key, id = j.id;
+  ok(st === 200 && /^ilc_/.test(key || "") && ![...kv.values()].some(v => v.includes(key)), "key: created, and the key itself isn't stored", st);
+  [st, j] = await push(null, { a: 1 }); ok(st === 401, "push: no key → 401", st);
+  [st, j] = await push("ilc_" + "x".repeat(43), { a: 1 }); ok(st === 401, "push: unknown key → 401", st);
+  writes = []; { const r = await W.fetch({ url: "https://w/connector/push", method: "POST", headers: new Headers({ Authorization: "Connector " + key }), json: async () => ({ check: true }) }, cenv); const cj = await r.json();
+    ok(r.status === 200 && cj.path === "connectors/garmin" && !writes.length, "push: check verifies without writing", JSON.stringify(cj)); }
+  writes = []; [st, j] = await push(key, { days: { "2026-12-01": { hrv: 50 } } });
+  const w = writes[0]?.body.writes[0].update;
+  ok(st === 200 && writes.length === 1 && w.name.endsWith("/users/u1/docs/connectors%2Fgarmin") && w.fields.p.stringValue === "connectors/garmin" && JSON.parse(w.fields.d.stringValue).days["2026-12-01"].hrv === 50 && writes[0].auth === "Bearer idt",
+    "push: writes only connectors/<name> in the key owner's log", JSON.stringify([st, j, w?.name]));
+  [st, j] = await push(key, { x: "y".repeat(200001) }); ok(st === 413, "push: too large refused", st);
+  [st, j] = await authed("/connector/list"); ok(st === 200 && j.keys.length === 1 && j.keys[0].id === id && j.keys[0].name === "garmin" && j.keys[0].last, "list: shows the key with last used", JSON.stringify(j));
+  [st, j] = await authed("/connector/revoke", { id }); ok(st === 200, "revoke: ok", st);
+  [st, j] = await push(key, { a: 1 }); ok(st === 401, "revoke: the key stops working at once", st);
+  [st, j] = await authed("/connector/list"); ok(j.keys.length === 0, "revoke: gone from the list", JSON.stringify(j));
+  [, j] = await authed("/connector/create", { name: "garmin", refreshToken: "rt", apiKey: "ak" });
+  rtDead = true; [st, j] = await push(j.key, { a: 1 }); rtDead = false;
+  ok(st === 401 && j.error === "key_expired" && ![...kv.keys()].some(k => k.startsWith("ck:")), "push: a dead sign-in removes the key", JSON.stringify([st, j]));
 } catch (e) { ok(false, "crashed", e.stack); }
 realFetch("/results", { method: "POST", body: JSON.stringify(out) });
 </script>

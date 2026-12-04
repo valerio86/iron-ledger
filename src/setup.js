@@ -316,19 +316,51 @@ function applyConnectors() {
     S.conn.garmin = { st: "soon", msg: "Needs a sync script on your computer, and an account (see Connect a script)." };
   }
 }
+// Script keys live in the worker (worker/strava-worker.js, /connector/*): each one can write only connectors/<name>,
+// and revoking it here stops it at once. The key is shown once, when it's copied; the worker keeps only its hash.
+const SCRIPT_NAMES = { garmin: "Garmin" };
+async function loadScriptKeys() {
+  S.ckeys = S.ckeys || { list: null };
+  try { S.ckeys = { list: (await stravaCall("/connector/list")).keys }; } catch (e) { S.ckeys = { list: null, err: e.code === "not_found" ? "The worker needs updating first (see the README)." : "Couldn't load your keys. Try again later." }; }
+  render();
+}
 function renderConnectorKey() {
-  if (!window.Sync?.state.user) return "";
-  return `<details class="fold" style="margin-top:4px"><summary>Connect a script (advanced)</summary>
-    <div style="display:grid;gap:8px;margin-top:8px">
-      <p class="small muted" style="margin:0">For a sync script on your own computer, like the Garmin one. The key lets the script write to your log as you, so keep it on your computer and never share it. Signing out doesn't cancel it.</p>
-      <div class="actions" style="margin-top:0"><button class="btn" data-act="ac-key">Copy connector key</button></div>
-      <p class="small muted" style="margin:0">Then in Terminal on your Mac: <code class="mono">pbpaste &gt; ~/.iron-ledger-key &amp;&amp; chmod 600 ~/.iron-ledger-key</code></p>
-    </div></details>`;
+  if (!window.Sync?.state.user || !stravaReady()) return "";
+  if (!S.ckeys) { S.ckeys = { list: null }; loadScriptKeys(); }
+  const { list, err } = S.ckeys, when = t => t ? new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "never";
+  const rows = (list || []).map(k => `<div class="row"><div class="l"><b>${esc(SCRIPT_NAMES[k.name] || k.name)}</b><div class="small muted">Made ${when(k.created)} · last used ${when(k.last)}</div></div>
+    <button class="linkbtn" data-act="ck-revoke" data-id="${esc(k.id)}" style="color:var(--bad)">${S.ckConfirm === k.id ? "Confirm revoke" : "Revoke"}</button></div>`).join("");
+  return fold("ckeys", "Connect a script (advanced)", `<div style="display:grid;gap:8px;margin-top:8px">
+      <p class="small muted" style="margin:0">For a sync script on your own computer, like the Garmin one. A key can only update that script's data, and you can revoke it here at any time; it stops working straight away.</p>
+      ${err ? `<p class="small" style="margin:0;color:var(--bad)">${esc(err)}</p>` : list == null ? `<p class="small muted" style="margin:0">Loading your keys…</p>` : rows ? `<div class="list">${rows}</div>` : `<p class="small muted" style="margin:0">No script keys yet.</p>`}
+      ${S.ckShow ? `<textarea class="mono" readonly rows="3" aria-label="Your new key" style="width:100%">${esc(S.ckShow)}</textarea><div class="actions" style="margin-top:0"><button class="btn primary" data-act="ck-copy">Copy key</button></div>`
+        : `<div class="actions" style="margin-top:0"><button class="btn" data-act="ck-new" data-name="garmin">New key for Garmin</button></div>`}
+      <p class="small muted" style="margin:0">The key is copied once. Then in Terminal on your Mac: <code class="mono">pbpaste &gt; ~/.iron-ledger-key &amp;&amp; chmod 600 ~/.iron-ledger-key</code>, and clear your clipboard.</p>
+      <p class="small muted" style="margin:0">Keys copied before December 2026 were your sign-in itself and can't be revoked here. If you still have one, replace it with a new key.</p>
+    </div>`);
 }
 document.addEventListener("click", async ev => {
-  const b = ev.target.closest("[data-act=ac-key]"); if (!b) return;
-  try { await navigator.clipboard.writeText(JSON.stringify(await Sync.connectorKey())); toast("Key copied. Paste it into the file, then clear your clipboard."); }
-  catch { toast("Couldn't copy. Try again."); }
+  const b = ev.target.closest("[data-act^=ck-]"); if (!b) return;
+  if (b.dataset.act === "ck-new") {
+    try {
+      const { apiKey, refreshToken } = Sync.connectorKey();
+      const r = await stravaCall("/connector/create", { name: b.dataset.name, refreshToken, apiKey });
+      const txt = JSON.stringify({ worker: STRAVA_CFG.worker, key: r.key });
+      // Some browsers won't copy after a network wait: then show it once, with a Copy button (a fresh tap)
+      try { await navigator.clipboard.writeText(txt); S.ckShow = null; toast("Key copied. Paste it into the file, then clear your clipboard."); } catch { S.ckShow = txt; }
+    } catch (e) { S.ckShow = null; toast(e.code === "too_many_keys" ? "Too many keys. Revoke one first." : e.code === "not_found" ? "The worker needs updating first." : "Couldn't make a key. Try again."); }
+    loadScriptKeys();
+  }
+  if (b.dataset.act === "ck-copy") {
+    try { await navigator.clipboard.writeText(S.ckShow); S.ckShow = null; render(); toast("Key copied. Paste it into the file, then clear your clipboard."); } catch { toast("Select the key and copy it."); }
+  }
+  if (b.dataset.act === "ck-revoke") {
+    const id = b.dataset.id;
+    if (S.ckConfirm !== id) { S.ckConfirm = id; render(); return; }
+    S.ckConfirm = null;
+    try { await stravaCall("/connector/revoke", { id }); toast("Key revoked"); } catch { toast("Couldn't revoke it. Try again."); }
+    loadScriptKeys();
+  }
 });
 
 /* ============================== Strava (through worker/strava-worker.js) ============================== */

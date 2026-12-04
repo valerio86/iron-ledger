@@ -15,7 +15,7 @@ Not medical advice: stop if something hurts, and check with a doctor if you have
 
 **Strava.** Iron Ledger reads your activity list (type, date, duration, distance and relative effort, including private activities) to estimate muscle fatigue and cardio volume. It only reads; it never posts or changes anything on Strava. Activity data stays in your own account and is deleted when you disconnect or delete your account.
 
-**Garmin.** Garmin has no public API for individual apps, so Garmin data comes in through a script you run on your own computer (`connectors/garmin`, written with a connector key from Setup (gear icon) → Connections). It is not available to most users.
+**Garmin.** Garmin has no public API for individual apps, so Garmin data comes in through a script you run on your own computer (`connectors/garmin`). The script uses a key made in Setup (gear icon) → Connections → Connect a script. The Cloudflare worker (`worker/strava-worker.js`, `/connector/*`) holds what the key stands for, writes only that script's connector doc, and stops honouring the key as soon as it's revoked in the app. After changing the worker, paste it into the Cloudflare dashboard and deploy. It is not available to most users.
 
 ## Development
 

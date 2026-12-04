@@ -554,6 +554,30 @@ function run() {
     const s = { ...session(ago(20), entry("tri_oh", 20, 10)), ...session(ago(12), entry("skull", 20, 10)) };
     scene({ sessions: s, settings: { ...dbGear, prefs: { fav: ["tri_oh", "skull"] } } }, () => ok(!buildSession(today).items.some(x => x.ex === "skull"), "most recent one picked again"));
   });
+  // What more gear would unlock
+  const homeGear = { unit: "lb", equip: { have: ["barbell", "plates", "ezbar", "dumbbells", "pullupBar", "bands"], max: { barbell: 150 } } };
+  test("unlock: a rack opens back squat and inverted rows; bench press needs a bench too", () => scene({ settings: homeGear }, () => {
+    const u = gearUnlocks(today), rack = u.find(x => x.k === "rack");
+    ok(rack.alone.includes("squat") && rack.alone.includes("inv_row"), rack.alone.join()); ok(!rack.alone.includes("bench"), "bench alone");
+    ok(rack.pairs.some(([o, ids]) => o === "bench" && ids.includes("bench")), "with a bench");
+    ok(!u.some(x => x.alone.some(canDo)), "nothing you can already do");
+  }));
+  test("unlock: never-list exercises don't count, and a movement with no way to train it ranks gear first", () => {
+    scene({ settings: { ...homeGear, prefs: { skip: { squat: { k: "never", since: ago(5) } } } } }, () => ok(!gearUnlocks(today).find(x => x.k === "rack").alone.includes("squat")));
+    scene({ settings: { unit: "lb", equip: { have: ["barbell", "plates", "dumbbells"] } } }, () => {
+      const u = gearUnlocks(today); ok(u[0].moves.includes("vpull"), `${u[0].k}: ${u[0].moves}`);
+      ok(renderUnlocks().includes("Your first pull-ups exercise"), "copy");
+    });
+  });
+  test("unlock: a lift a level behind puts the gear that opens its movement first", () => {
+    const base = { ...homeGear, stdSex: "m", equip: { have: ["barbell", "plates", "dumbbells", "pullupBar"], max: { barbell: 300, dumbbells: 100 } } };
+    const sessions = { ...session(ago(3), entry("deadlift", 300, 5), entry("bb_row", 185, 8), entry("pullup", 0, 12), entry("front_squat", 225, 5)), ...session(ago(2), entry("db_bench", 25, 8), entry("ohp", 115, 5)) };
+    scene({ sessions, settings: base, health: { [ago(1)]: { weightLb: 160 } } }, () => {
+      const lagged = strengthLevels(today).groups.filter(g => g.lag).map(g => g.k);
+      ok(lagged.includes("press"), "fixture: press should lag, got " + lagged.join());
+      ok(["bench", "dipBars"].includes(gearUnlocks(today)[0].k), gearUnlocks(today)[0].k);
+    });
+  });
   // Joint care, tendon-friendly options, range tips, rest-day mobility
   const noted = (txt, extra = {}) => ({ [today]: { date: today, entries: [], note: txt, issues: parseNote(txt) }, ...extra });
   test("care: a balanced session ends with one joint-care exercise for a joint it loads", () => scene({ settings: dbGear }, () => {

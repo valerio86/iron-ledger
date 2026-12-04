@@ -321,7 +321,7 @@ function run() {
   });
   test("deload: half the sets, no top-ups, and Start lightens the weight", () => scene({ sessions: steadyWeeks(3), routines: R1, settings: { ...bigGear, deloads: [{ start: today, end: addDays(today, 6) }] } }, () => {
     const a = adaptRoutine(S.routines.r, today);
-    ok(a.deload); eq(a.items.map(x => x.sets), [2, 2]);
+    ok(a.deload); eq(a.items.filter(x => !x.care).map(x => x.sets), [2, 2]); ok(a.items.filter(x => x.care).every(x => x.sets === 1), "care halved too");
     eq(deloadWeight(50, 5), 45); eq(deloadWeight(20, 5), 20, "too coarse a step holds the weight"); eq(deloadWeight(100, 5), 90);
     const p = planDay(today); ok(p.kind !== "lift" || (p.deload && /Deload/.test(p.note) && !p.addon), "plan says so");
   }));
@@ -539,7 +539,7 @@ function run() {
   });
   test("dropped: the balanced session brings it back, so the coach doesn't ask", () => scene({ sessions: curlWeeks, settings: dbGear }, () => {
     const b = buildSession(today); ok(b.items.some(x => x.ex === "db_curl"), b.items.map(x => x.ex).join()); ok(b.why.some(w => w.includes("not done in 16 days")), "why line");
-    ok(b.items.length <= 6, "3 main + core + 2 accessories at most");
+    ok(b.items.length <= 7, "3 main + core + 2 accessories + joint care at most");
     ok(!coach(today).msgs.some(m => m.id === "dropped:db_curl"), "asked anyway");
   }));
   test("dropped: with a routine, the coach asks on a lifting day and says nothing was stalled", () => {
@@ -553,6 +553,60 @@ function run() {
   test("balanced: accessories for a muscle take turns", () => {
     const s = { ...session(ago(20), entry("tri_oh", 20, 10)), ...session(ago(12), entry("skull", 20, 10)) };
     scene({ sessions: s, settings: { ...dbGear, prefs: { fav: ["tri_oh", "skull"] } } }, () => ok(!buildSession(today).items.some(x => x.ex === "skull"), "most recent one picked again"));
+  });
+  // Joint care, tendon-friendly options, range tips, rest-day mobility
+  const noted = (txt, extra = {}) => ({ [today]: { date: today, entries: [], note: txt, issues: parseNote(txt) }, ...extra });
+  test("care: a balanced session ends with one joint-care exercise for a joint it loads", () => scene({ settings: dbGear }, () => {
+    const b = buildSession(today), care = b.items.filter(x => x.care);
+    eq(care.length, 1); ok(isCare(care[0].ex), care[0].ex); ok(canDo(care[0].ex), "gear"); eq(b.items[b.items.length - 1].care, true, "last");
+    const j = Object.keys(CARE).find(k => CARE[k].includes(care[0].ex));
+    ok(b.items.some(x => !x.care && (JOINT[j]?.[x.ex] || 0) > 0), `nothing today loads the ${j}`);
+    ok(b.why.some(w => w.includes("joint care")), "why line");
+  }));
+  test("care: off in settings, none added", () => scene({ settings: { ...dbGear, jointCare: false } }, () => ok(!buildSession(today).items.some(x => x.care))));
+  test("care: a noted elbow gets elbow care; a sharp one gets rest instead", () => {
+    scene({ sessions: noted("elbow hurts a bit"), settings: dbGear }, () => {
+      const b = buildSession(today), c = b.items.find(x => x.care); ok(c && CARE.elbow.includes(c.ex), c?.ex); ok(b.why.some(w => w.includes("which you noted")), "why");
+    });
+    scene({ sessions: noted("sharp pain in my elbow"), settings: dbGear }, () => { const c = buildSession(today).items.find(x => x.care); ok(!c || !CARE.elbow.includes(c.ex), c?.ex); });
+  });
+  test("care: takes turns between joints", () => {
+    const first = scene({ settings: dbGear }, () => buildSession(today).items.find(x => x.care).ex);
+    const next = scene({ sessions: session(ago(1), entry(first, 10, 15, "solid", 2)), settings: dbGear }, () => buildSession(today).items.find(x => x.care)?.ex);
+    ok(next && next !== first, `${first} twice`);
+  });
+  test("care: gap accessories and swaps never pick a joint-care exercise", () => scene({ settings: dbGear }, () => {
+    ok(buildSession(today).items.filter(x => !x.care).every(x => exById(x.ex).pattern !== "care"));
+    ok(!similarEx("goblet", today).some(e => e.pattern === "care"), "similar");
+  }));
+  test("care: routines get it too, without counting as an adjustment", () => {
+    const routines = { a: { id: "a", name: "A", items: [{ ex: "db_bench", sets: 3, r: 8 }, { ex: "db_row", sets: 3, r: 8 }] } };
+    scene({ settings: { unit: "lb", equip: dbGear.equip }, routines }, () => {
+      const a = adaptRoutine(routines.a, today); ok(a.items.some(x => x.care), "added"); ok(a.careLine, "line"); ok(!a.changes.some(c => /joint care/.test(c)), "counted as a change");
+    });
+  });
+  test("tendon: a sore elbow offers a slow version and an elbow-care swap", () => scene({ sessions: noted("elbow hurts a bit", { [ago(0)]: { date: today, entries: [entry("skull", 30, 10, null)], issues: parseNote("elbow hurts a bit") } }), settings: dbGear }, () => {
+    S.sessions[today].entries[0].sets.forEach(x => x.done = false);
+    const adv = exerciseAdvice("skull", today, adviceCtx(today)); eq(adv.tendon?.j, "elbow");
+    const h = renderEntry(S.sessions[today].entries[0], 0, today, S.sessions[today].entries, adviceCtx(today), true);
+    ok(h.includes('data-act="slow"'), "slow"); ok(CARE.elbow.some(id => h.includes(`data-id="${id}"`)), "care swap");
+    ok(!exerciseAdvice("skull", today, { ...adviceCtx(today), issues: parseNote("swollen elbow") }).tendon, "not for sharp or swollen");
+  }));
+  test("tendon: slow sessions are lighter and don't reset progression", () => {
+    scene({ settings: bigGear }, () => { eq(slowWeight("deadlift", 100), 70, "rounded down to its 10 lb step"); eq(slowWeight("bb_curl", 40), 30); eq(slowWeight("pushup", 0), 0); });
+    const sessions = { ...session(ago(5), { ...entry("skull", 40, 10), rLo: 8, rHi: 12 }), ...session(ago(2), { ...entry("skull", 30, 10), slow: { w: [40, 40, 40] } }) };
+    scene({ sessions, settings: bigGear }, () => eq(progression("skull", today).last.day, ago(5)));
+  });
+  test("range: a tip shows when the note says a joint it needs is stiff", () => {
+    scene({ sessions: noted("ankles stiff"), settings: dbGear }, () => { ok(rangeTip("goblet", adviceCtx(today))); ok(!rangeTip("db_bench", adviceCtx(today))); });
+    scene({ settings: dbGear }, () => ok(!rangeTip("goblet", adviceCtx(today))));
+    scene({ settings: dbGear }, () => { openHelp("goblet"); ok($("#help").textContent.includes("If range limits you")); closeHelp(); });
+  });
+  test("mobility: a noted joint's moves go first; gear-only moves need the gear", () => {
+    scene({ sessions: noted("shoulder a bit achy"), settings: dbGear }, () => ok(mobilityFor(today)[0][3].includes("shoulder"), mobilityFor(today)[0][0]));
+    scene({ settings: { unit: "lb", equip: { have: ["dumbbells"] } } }, () => ok(!mobilityFor(today, 99).some(m => m[0] === "Dead hang")));
+    scene({ sessions: noted("knee is swollen"), settings: dbGear }, () => ok(!mobilityFor(today, 99).some(m => m[3].includes("knee"))));
+    scene({ settings: dbGear }, () => ok(mobilityFold(today).includes("10 minutes of mobility")));
   });
   test("balanced: accessories don't repeat a main slot's movement", () => scene({ settings: dbGear }, () => {
     const b = buildSession(today), mainSubs = b.items.slice(0, 3).map(x => Object.keys(SLOT_SUBS).find(k => SLOT_SUBS[k][1].includes(x.ex)));

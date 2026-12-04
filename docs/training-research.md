@@ -105,6 +105,18 @@ Confidence: **strong** = several meta-analyses agree; **moderate** = one good me
 - **Skill-heavy lifts are the exception.** Getting stronger on a squat or deadlift is partly getting better at it, so constant switching of the main lift costs practice.
 - **How the app uses it.** Main lifts stay put through a block (so progression and the record forecast have a history). Change is offered at block boundaries (the week after a deload) and when a lift stalls. One-off swaps on Today are free. Preferences: your order per movement, skip this cycle (asked again after the next deload), never.
 
+## 9. Tendons, joint care and stretching
+
+Written 2026-12-04 from what I know of this literature; the citations below should be checked against the papers before anything stronger is claimed (the in-app links are PubMed searches for that reason).
+
+- **Stretching doesn't prevent injury or soreness.** Lauersen et al. (2014), a meta-analysis of 25 prevention trials: stretching had no measurable protective effect; strength training cut sports injuries by about a third and overuse injuries by about half. Herbert et al. (2011, Cochrane): stretching before or after exercise doesn't meaningfully reduce soreness.
+- **Lifting builds range.** Afonso et al. (2021): full-range resistance training improved range of motion about as much as stretching. Behm et al. (2016): static stretches of 60 s or more per muscle right before exercise cost a little strength; shorter ones don't.
+- **Where mobility helps:** when a lack of range spoils a lift (ankle dorsiflexion in squats, shoulder flexion overhead). Hence targeted tips (`RANGE`), shown on a card only when the day's note says something it needs is stiff or tight, and an optional routine on rest days (`MOBILITY`), never logged.
+- **Tendons adapt slowly.** Heinemeier et al. (2013): the core collagen of adult tendons is essentially not renewed (carbon-14 dating); adaptation is slow and mostly at the edges. Bohm, Mersmann & Arampatzis (2015), a review: tendon stiffness rises with high strain (about 70%+ of max) and long contraction times (about 3 s), regardless of contraction type. Practical upshot: let load rise steadily (the joint-load ratio and its 20–30% a week guidance already do this), and favour slow, heavy-ish work.
+- **Painful tendons.** Heavy slow resistance (3 s down, 3 s up) did as well as eccentric programmes for patellar (Kongsgaard 2009) and Achilles tendinopathy (Beyer 2015), with better adherence. Pain-monitoring model (Silbernagel 2007): pain during exercise is acceptable up to about 5/10 if it settles by the next morning and doesn't build week to week; the app says 3/10 to be cautious. Isometric holds were reported to relieve tendon pain on the spot (Rio 2015), but Holden et al. (2020) found them no better than isotonic exercise for that, so the app doesn't promise pain relief.
+- **Not used:** gelatin + vitamin C before training (Shaw 2017, a small study), and spacing short bouts 6 h apart for tendons (mechanistic reasoning only).
+- **How the app uses it.** *Joint care* (`CARE`, `careFor`): one small, slow exercise per session (2 × 15–20, or holds) for a joint the session loads; a joint you noted (mild or moderate) goes first, then one running hot, then the longest without care. Sharp pain or swelling gets rest, not more work. *Tendon-friendly options* (`tendonRow`): when a caution comes from a joint, the card offers a slow version (about ¾ of the weight, 3 s each way; `e.slow` keeps it out of progression) and that joint's care exercise as a swap.
+
 ## Sources
 
 - Bell L. et al. (2023). Integrating deloading into strength and physique sports training programmes: an international Delphi consensus approach. *Sports Medicine – Open* 9:87. PMC10511399.
@@ -126,3 +138,14 @@ Confidence: **strong** = several meta-analyses agree; **moderate** = one good me
 - Baz-Valle E. et al. (2019). The effects of exercise variation in muscle thickness, maximal strength and motivation in resistance trained men. *PLoS One* 14(12):e0226989.
 - Kassiano W. et al. (2024). Muscle hypertrophy and strength adaptations to systematically varying resistance exercises. *Res Q Exerc Sport*. ro.ecu.edu.au/ecuworks2022-2026/4912.
 - Fonseca R. et al. (2014). Changes in exercises are more effective than in loading schemes to improve muscle strength. *J Strength Cond Res* 28(11):3085–3092.
+- Lauersen J. B. et al. (2014). The effectiveness of exercise interventions to prevent sports injuries: a systematic review and meta-analysis of randomised controlled trials. *Br J Sports Med* 48(11):871–877.
+- Herbert R. D., de Noronha M., Kamper S. J. (2011). Stretching to prevent or reduce muscle soreness after exercise. *Cochrane Database Syst Rev*.
+- Afonso J. et al. (2021). Strength training versus stretching for improving range of motion: a systematic review and meta-analysis. *Healthcare* 9(4):427.
+- Behm D. G. et al. (2016). Acute effects of muscle stretching on physical performance, range of motion, and injury incidence in healthy active individuals. *Appl Physiol Nutr Metab* 41(1):1–11.
+- Heinemeier K. M. et al. (2013). Lack of tissue renewal in human adult Achilles tendon is revealed by nuclear bomb 14C. *FASEB J* 27(5):2074–2079.
+- Bohm S., Mersmann F., Arampatzis A. (2015). Human tendon adaptation in response to mechanical loading: a systematic review and meta-analysis of exercise intervention studies on healthy adults. *Sports Medicine – Open* 1:7.
+- Kongsgaard M. et al. (2009). Corticosteroid injections, eccentric decline squat training and heavy slow resistance training in patellar tendinopathy. *Scand J Med Sci Sports* 19(6):790–802.
+- Beyer R. et al. (2015). Heavy slow resistance versus eccentric training as treatment for Achilles tendinopathy. *Am J Sports Med* 43(7):1704–1711.
+- Silbernagel K. G. et al. (2007). Continued sports activity, using a pain-monitoring model, during rehabilitation in patients with Achilles tendinopathy. *Am J Sports Med* 35(6):897–906.
+- Rio E. et al. (2015). Isometric exercise induces analgesia and reduces inhibition in patellar tendinopathy. *Br J Sports Med* 49(19):1277–1283.
+- Holden S. et al. (2020). Isometric exercise and pain in patellar tendinopathy: a randomized crossover trial. *J Sci Med Sport* 23(3):208–214.

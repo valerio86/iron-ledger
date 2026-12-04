@@ -71,6 +71,14 @@ const BUILTIN = [
   ["pike_pushup", "Pike push-up", "push", "bodyweight", { frontDelt: 1, sideDelt: .5, triceps: .5 }, 0],
   ["glute_bridge", "Glute bridge", "hinge", "bodyweight", { glutes: 1, hamstrings: .25 }, 0],
   ["sl_rdl", "Single-leg Romanian deadlift", "hinge", "bodyweight", { hamstrings: 1, glutes: 1, lowerBack: .25 }, 0],
+  // Joint care: small, slow exercises for the tendons and joints the main lifts load (CARE)
+  ["ext_rot", "External rotation", "care", "weight", { rearDelt: .5 }, 2.5],
+  ["wrist_curl", "Wrist curl", "care", "weight", { forearms: 1 }, 2.5],
+  ["rev_wrist", "Reverse wrist curl", "care", "weight", { forearms: 1 }, 2.5],
+  ["wall_sit", "Wall sit", "care", "time", { quads: 1 }, 0],
+  ["sl_calf", "Single-leg calf raise", "care", "bodyweight", { calves: 1 }, 0],
+  ["copenhagen", "Copenhagen plank", "care", "time", { adductors: 1, obliques: .5 }, 0],
+  ["bird_dog", "Bird dog", "care", "bodyweight", { lowerBack: .5, glutes: .25, abs: .25 }, 0],
 ].map(([id, name, pattern, kind, muscles, inc]) => ({ id, name, pattern, kind, muscles, inc, builtin: true }));
 // Cardio from Strava: muscles loaded per sport. Relative Effort / 10 ≈ hard-set equivalents of fatigue (not counted as lifting volume).
 const CARDIO = {
@@ -81,7 +89,7 @@ const CARDIO = {
   Elliptical: { quads: .6, glutes: .4 }, StairStepper: { quads: .8, glutes: .7, calves: .5 }, NordicSki: { lats: .6, triceps: .4, quads: .6, glutes: .4 },
 };
 const CARDIO_MIN_EFFORT = 10;   // easy walks don't register
-const PATTERN_NAMES = { push: "Push", pull: "Pull", squat: "Legs: squat", hinge: "Legs: hinge", core: "Core", arms: "Arms" };
+const PATTERN_NAMES = { push: "Push", pull: "Pull", squat: "Legs: squat", hinge: "Legs: hinge", core: "Core", arms: "Arms", care: "Joint care" };
 const EFFORT = { easy: { label: "Easy", f: .6 }, solid: { label: "Solid", f: 1 }, hard: { label: "Grinder", f: 1.2 } };
 
 /* ============================== Equipment ============================== */
@@ -96,7 +104,8 @@ const NEEDS = { bench: ["barbell", "bench", "rack"], db_bench: ["dumbbells", "be
   pulldown: ["cable"], inv_row: ["rack"], face_pull: ["bands|cable"], rev_fly: ["dumbbells|plates|bands|cable"], shrug: ["barbell|dumbbells"],
   bb_curl: ["ezbar|barbell"], db_curl: ["dumbbells"], hammer: ["dumbbells"], squat: ["barbell", "rack"], front_squat: ["barbell"],
   goblet: ["dumbbells|kettlebell|plates"], deadlift: ["barbell"], rdl: ["barbell"], hip_thrust: ["barbell|dumbbells", "bench"], kb_swing: ["kettlebell"],
-  leg_curl: ["legCurl"], back_ext: ["backExt"], leg_raise: ["pullupBar"], pallof: ["bands|cable"], ab_wheel: ["abWheel"], floor_press: ["barbell"] };
+  leg_curl: ["legCurl"], back_ext: ["backExt"], leg_raise: ["pullupBar"], pallof: ["bands|cable"], ab_wheel: ["abWheel"], floor_press: ["barbell"],
+  ext_rot: ["dumbbells|bands|cable"], wrist_curl: ["dumbbells|barbell|ezbar"], rev_wrist: ["dumbbells|barbell|ezbar"] };
 // Harder variation to move to once a capped load gets easy
 const VARIANT = { deadlift: "sl_rdl", rdl: "sl_rdl", front_squat: "split_squat", goblet: "split_squat" };
 function equip() { const e = S.settings.equip || {}; return { have: e.have || EQUIP_DEFAULT.have, max: { ...EQUIP_DEFAULT.max, ...(e.max || {}) } }; }
@@ -500,19 +509,61 @@ const GUIDE = {
     c: ["Hips stay square to the floor. Don't let the free hip open up.", "Back flat; the standing knee stays softly bent."],
     m: ["Rounding the back to reach lower.", "Rushing. Balance improves fastest with slow reps."],
   },
+  ext_rot: {
+    s: ["With a band or cable: anchor it at elbow height and stand side-on, the hand furthest from the anchor holding it. With a dumbbell: lie on your side and hold it in your top hand.", "Elbow bent to 90° and pinned to your side. A rolled towel between elbow and ribs helps."],
+    r: ["Turn your forearm out, away from your belly, like a door opening on its hinge, as far as is comfortable.", "Come back over about 3 seconds. Do all reps, then switch sides."],
+    c: ["The elbow stays glued to your side; only the forearm moves.", "Shoulder down and back, away from your ear."],
+    m: ["Going heavy. The rotator cuff is small: a light weight for 15–20 slow reps is the point.", "Leaning back or swinging the elbow out to get the weight moving."],
+  },
+  wrist_curl: {
+    s: ["Sit with your forearms on your thighs or a bench, palms up, wrists just past the edge.", "A light dumbbell in each hand, or a bar."],
+    r: ["Curl your wrists up as far as they go.", "Lower over about 3 seconds, letting the weight roll toward your fingertips at the bottom."],
+    c: ["Forearms stay flat; only the wrists move."],
+    m: ["Lifting the forearms off your legs to cheat the weight up.", "Bouncing at the bottom."],
+  },
+  rev_wrist: {
+    s: ["Sit with your forearms on your thighs or a bench, palms down, wrists just past the edge.", "Go lighter than wrist curls: these muscles are smaller."],
+    r: ["Raise the backs of your hands toward the ceiling as far as is comfortable.", "Lower over about 3 seconds. The slow way down is what tennis-elbow programmes use."],
+    c: ["Forearms stay flat; fingers relaxed around the handle."],
+    m: ["Too heavy, so the elbows and shoulders help.", "Dropping the weight on the way down."],
+  },
+  wall_sit: {
+    s: ["Back flat against a wall, feet about two feet out from it, hip-width apart."],
+    r: ["Slide down until your knees are bent to about 60–90°, as deep as is comfortable.", "Hold, breathing normally, then stand up."],
+    c: ["Knees over your feet, not caving in.", "Weight through the whole foot."],
+    m: ["Going deeper than your knees like today. A shallower sit still works the tendon below the kneecap.", "Holding your breath."],
+  },
+  sl_calf: {
+    s: ["Stand on one foot on the edge of a step, heel hanging off. Hold a wall or rail for balance only.", "Knee straight but not locked."],
+    r: ["Rise as high as you can onto the ball of the foot.", "Lower over about 3 seconds until the heel is below the step. Do all reps, then switch legs."],
+    c: ["Push through the big toe, so the ankle doesn't roll out.", "Slow on the way down: that's the part the Achilles tendon responds to."],
+    m: ["Bouncing out of the bottom.", "Pulling yourself up with the hand on the wall."],
+  },
+  copenhagen: {
+    s: ["Lie on your side next to a bench, chair or sofa. Rest your top leg on it: the knee for the easy version, the inside of the foot for the hard one.", "Bottom forearm under your shoulder."],
+    r: ["Lift your hips until your body is a straight line, the bottom leg hanging or lifted to meet the bench.", "Hold, then lower and switch sides."],
+    c: ["Hips stacked, not rolling back.", "Squeeze the top leg down into the bench: that's the groin working."],
+    m: ["Starting with the long-lever version. The knee on the bench is plenty at first.", "Letting the hips sag."],
+  },
+  bird_dog: {
+    s: ["On hands and knees, hands under shoulders, knees under hips, back flat."],
+    r: ["Reach one arm forward and the opposite leg back until both are level with your back.", "Hold for 2–3 seconds, bring them back without touching down, and switch sides. Each side counts as one rep."],
+    c: ["Pelvis stays level: imagine a glass of water on your lower back.", "Push the heel back rather than lifting the leg high."],
+    m: ["Arching the lower back to lift the leg higher.", "Rushing. Slow and steady is the exercise."],
+  },
 };
 const GUIDE_ALWAYS = "Stop if you feel sharp or joint pain. Muscle burn is fine; pinching or stabbing isn't. When form slips, the set is over.";
 
 /* ============================== Joints, day notes, exercise advice ============================== */
 // How much each exercise loads each joint (0–1). Unlisted = ~0.
 const JOINT = {
-  knee: { sl_rdl: .2, squat: 1, front_squat: 1, goblet: .8, split_squat: 1, lunge: 1, leg_curl: .4, deadlift: .4, kb_swing: .3, rdl: .2, hip_thrust: .2, calf: .1 },
-  lowerBack: { sl_rdl: .4, glute_bridge: .2, deadlift: 1, rdl: .9, bb_row: .8, back_ext: .8, squat: .7, kb_swing: .7, ab_wheel: .6, front_squat: .5, situp: .5, twist: .5, ohp: .4, goblet: .3, leg_raise: .3, hip_thrust: .3, lunge: .3, split_squat: .3, db_row: .3, shrug: .2 },
-  shoulder: { pike_pushup: .8, floor_press: .5, ohp: 1, db_ohp: 1, dip: 1, bench: .8, incline_db: .8, db_fly: .8, db_bench: .7, lateral: .6, pullup: .6, tri_oh: .6, chinup: .5, pulldown: .5, pushup: .5, ab_wheel: .5, side_plank: .4, skull: .3, bb_row: .3, db_row: .3, inv_row: .3, rev_fly: .3, squat: .3, front_squat: .3, face_pull: .2, plank: .2 },
-  elbow: { floor_press: .4, pike_pushup: .3, skull: 1, tri_oh: .9, bb_curl: .7, dip: .7, pushdown: .6, db_curl: .6, chinup: .6, hammer: .5, pullup: .5, bench: .4, pushup: .4, pulldown: .4, ohp: .3 },
-  wrist: { pike_pushup: .6, floor_press: .4, front_squat: .9, pushup: .7, bb_curl: .6, bench: .5, dip: .4, skull: .4, ohp: .4, db_bench: .3, plank: .3, side_plank: .3 },
-  hip: { sl_rdl: .5, glute_bridge: .3, lunge: .8, split_squat: .8, squat: .6, kb_swing: .6, front_squat: .5, hip_thrust: .5, deadlift: .5, rdl: .5, leg_raise: .5, situp: .4 },
-  ankle: { sl_rdl: .3, calf: .8, lunge: .6, split_squat: .5, squat: .4, goblet: .4, front_squat: .4 },
+  knee: { wall_sit: .25, sl_rdl: .2, squat: 1, front_squat: 1, goblet: .8, split_squat: 1, lunge: 1, leg_curl: .4, deadlift: .4, kb_swing: .3, rdl: .2, hip_thrust: .2, calf: .1 },
+  lowerBack: { bird_dog: .1, sl_rdl: .4, glute_bridge: .2, deadlift: 1, rdl: .9, bb_row: .8, back_ext: .8, squat: .7, kb_swing: .7, ab_wheel: .6, front_squat: .5, situp: .5, twist: .5, ohp: .4, goblet: .3, leg_raise: .3, hip_thrust: .3, lunge: .3, split_squat: .3, db_row: .3, shrug: .2 },
+  shoulder: { ext_rot: .2, pike_pushup: .8, floor_press: .5, ohp: 1, db_ohp: 1, dip: 1, bench: .8, incline_db: .8, db_fly: .8, db_bench: .7, lateral: .6, pullup: .6, tri_oh: .6, chinup: .5, pulldown: .5, pushup: .5, ab_wheel: .5, side_plank: .4, skull: .3, bb_row: .3, db_row: .3, inv_row: .3, rev_fly: .3, squat: .3, front_squat: .3, face_pull: .2, plank: .2 },
+  elbow: { wrist_curl: .2, rev_wrist: .2, floor_press: .4, pike_pushup: .3, skull: 1, tri_oh: .9, bb_curl: .7, dip: .7, pushdown: .6, db_curl: .6, chinup: .6, hammer: .5, pullup: .5, bench: .4, pushup: .4, pulldown: .4, ohp: .3 },
+  wrist: { wrist_curl: .3, rev_wrist: .3, pike_pushup: .6, floor_press: .4, front_squat: .9, pushup: .7, bb_curl: .6, bench: .5, dip: .4, skull: .4, ohp: .4, db_bench: .3, plank: .3, side_plank: .3 },
+  hip: { copenhagen: .3, sl_rdl: .5, glute_bridge: .3, lunge: .8, split_squat: .8, squat: .6, kb_swing: .6, front_squat: .5, hip_thrust: .5, deadlift: .5, rdl: .5, leg_raise: .5, situp: .4 },
+  ankle: { sl_calf: .5, sl_rdl: .3, calf: .8, lunge: .6, split_squat: .5, squat: .4, goblet: .4, front_squat: .4 },
   neck: { shrug: .6, situp: .6, crunch: .5 },
 };
 const JOINT_CARDIO = {
@@ -582,6 +633,7 @@ function exerciseAdvice(exId, day, ctx) {
   const ex = exById(exId), reasons = [];
   let lvl = 0;
   const bump = (l, r) => { lvl = Math.max(lvl, l); reasons.push({ l, r }); };
+  let tendon = null;   // { j, sev }: the joint behind a caution, when a gentler version of the work is the better answer than none
   if (!ctx.noEquip) { const miss = missingFor(exId); if (miss.length) bump(2, `needs ${miss.join(" and ")}`); }
   const prim = Object.entries(ex.muscles).filter(([, w]) => w >= .75).map(([m]) => m);
   for (const is of ctx.issues) {
@@ -590,12 +642,13 @@ function exerciseAdvice(exId, day, ctx) {
       const risk = (JOINT[what]?.[exId] || 0) * is.sev;
       if (risk >= 1.5) bump(2, `hard on your ${is.side ? is.side + " " : ""}${JOINT_NAMES[what]} (${SEV_LABEL[is.sev]})`);
       else if (risk >= .6) bump(1, `loads your ${is.side ? is.side + " " : ""}${JOINT_NAMES[what]}. Keep it light and pain-free`);
+      if (risk >= .6 && (!tendon || risk > tendon.risk)) tendon = { j: what, sev: is.sev, risk };
     } else if (type === "sore" && prim.includes(what)) bump(1, `your ${MUSCLES[what].n.toLowerCase()} feel sore`);
     else if (is.k === "general:sick") bump(2, "you noted feeling sick");
   }
   if (ctx.jr) for (const j of JOINT_ORDER) {
     const r = ctx.jr[j];
-    if ((JOINT[j]?.[exId] || 0) >= .6 && r.ratio > 1.5) bump(1, `${JOINT_NAMES[j]} load is already ${r.ratio.toFixed(1)}× ${r.basis === "usual" ? "your usual" : "a normal week of your plan"}`);
+    if ((JOINT[j]?.[exId] || 0) >= .6 && r.ratio > 1.5) { bump(1, `${JOINT_NAMES[j]} load is already ${r.ratio.toFixed(1)}× ${r.basis === "usual" ? "your usual" : "a normal week of your plan"}`); tendon ||= { j, sev: 0, risk: 0, hot: true }; }
   }
   const tired = prim.filter(m => readiness(ctx.fat[m]) === "fat");
   if (tired.length) bump(1, `${tired.map(m => MUSCLES[m].n.toLowerCase()).join(", ")} still fatigued`);
@@ -606,12 +659,50 @@ function exerciseAdvice(exId, day, ctx) {
   let alts = [];
   if (lvl > 0 && prim.length && !ctx.noAlts) {
     const sub = { ...ctx, noAlts: true };
-    alts = allEx().filter(e => e.id !== exId && !skipped(e.id)).map(e => {
+    alts = allEx().filter(e => e.id !== exId && !skipped(e.id) && e.pattern !== "care").map(e => {
       const ov = prim.reduce((a, m) => a + (e.muscles[m] || 0), 0);
       return { e, ov, adv: ov >= .75 ? exerciseAdvice(e.id, day, sub) : { lvl: 9 } };
     }).filter(x => x.adv.lvl < lvl && x.ov >= .75).sort((a, b) => a.adv.lvl - b.adv.lvl || b.ov - a.ov || (b.e.kind === "weight") - (a.e.kind === "weight")).slice(0, 3).map(x => x.e);
   }
-  return { lvl, reasons: reasons.sort((a, b) => b.l - a.l).map(x => x.r), alts };
+  return { lvl, reasons: reasons.sort((a, b) => b.l - a.l).map(x => x.r), alts, tendon: lvl && exById(exId).pattern !== "care" && tendon?.sev < 3 ? tendon : null };
+}
+
+/* ---------- Joint care ----------
+   One small, slow exercise per session for a tendon or joint the session loads. Tendons adapt to load over months,
+   not weeks, and respond to heavy, slow work rather than stretching (SOURCES.tendon). Which joint: one you noted
+   (mild or moderate; sharp pain or swelling gets rest instead), then one running hot this week, then whichever today's
+   session loads, longest without care first. settings.jointCare false turns it off. */
+const CARE = { elbow: ["rev_wrist", "wrist_curl"], shoulder: ["ext_rot", "face_pull"], knee: ["wall_sit"], ankle: ["sl_calf"], wrist: ["wrist_curl", "rev_wrist"], hip: ["copenhagen"], lowerBack: ["bird_dog"] };
+const CARE_NUMBERS = { weight: { sets: 2, r: 15, rHi: 20 }, bodyweight: { sets: 2, r: 10, rHi: 15 }, time: { sets: 2, r: 30, rHi: 45 } };
+const CARE_TEMPO = "Slow, about 3 seconds each way, light enough to stay pain-free.";
+function careOn() { return S.settings.jointCare !== false; }
+function isCare(exId) { return exById(exId).pattern === "care" || Object.values(CARE).some(l => l.includes(exId)); }
+// Care exercises for a joint that you can do today: your gear, not skipped, not off-limits. Favourites, then longest since done.
+function careOptions(j, day, ctx, taken = new Set(), lastDone = {}) {
+  return (CARE[j] || []).filter(id => !taken.has(id) && canDo(id) && !skipped(id) && exerciseAdvice(id, day, { ...ctx, noAlts: true }).lvl <= 1)
+    .map((id, k) => ({ id, k })).sort((a, b) => isFav(b.id) - isFav(a.id) || ((lastDone[a.id] || "") < (lastDone[b.id] || "") ? -1 : (lastDone[a.id] || "") > (lastDone[b.id] || "") ? 1 : a.k - b.k)).map(x => x.id);
+}
+// What to add to today's session (items = what's planned): { j, ex, n, line }, or null
+function careFor(day, items, ctx = adviceCtx(day)) {
+  if (!careOn() || items.some(x => exById(x.ex).pattern === "care")) return null;
+  const lastDone = {}; for (const x of allDoneSets(x => x.day < day)) if (!(lastDone[x.ex.id] >= x.day)) lastDone[x.ex.id] = x.day;
+  const taken = new Set(items.map(x => x.ex));
+  const best = Object.keys(CARE).map(j => {
+    const is = ctx.issues.find(i => i.k === "joint:" + j);
+    if (is?.sev >= 3) return null;   // sharp pain or swelling: rest it, don't add work
+    const load = items.reduce((a, it) => a + (JOINT[j]?.[it.ex] || 0) * it.sets, 0), r = ctx.jr?.[j];
+    const hot = r && r.ratio > 1.3 && r.acute > JOINT_FLOOR;
+    if (!is && !hot && load < 1) return null;   // today's session barely touches it
+    const opts = careOptions(j, day, ctx, taken, lastDone); if (!opts.length) return null;
+    const last = CARE[j].map(id => lastDone[id] || "").sort().pop() || "", since = last ? Math.min(14, daysBetween(last, day)) : 14;
+    return { j, is, hot, r, last, ex: opts[0], score: (is ? 100 : 0) + (hot ? 30 : 0) + Math.min(load, 6) + since };
+  }).filter(Boolean).sort((a, b) => b.score - a.score)[0];
+  if (!best) return null;
+  const name = esc(exById(best.ex).name.toLowerCase()), jn = JOINT_NAMES[best.j];
+  const line = best.is ? `${name}: joint care for your ${best.is.side ? best.is.side + " " : ""}${jn}, which you noted. Slow reps; stop if it gets worse`
+    : best.hot ? `${name}: joint care, since your ${jn} load is ${best.r.ratio.toFixed(1)}× usual this week`
+    : `${name}: joint care takes turns, and today's session loads your ${jn}${best.last ? ` (last care ${agoText(best.last, day)})` : ""}`;
+  return { j: best.j, ex: best.ex, n: CARE_NUMBERS[exById(best.ex).kind], line };
 }
 /* Joint load: reps × joint stress × (1 + added weight / bodyweight), plus Strava cardio (stress × effort × 3).
    Compared with the usual week (prior 4 weeks), with a starter floor so beginners aren't always "spiking". */
@@ -968,7 +1059,9 @@ function firstDay() { const ks = Object.keys(S.sessions).filter(k => S.sessions[
 
 /* Progression: what to load next time */
 function progression(exId, beforeDay) {
-  let h = historyFor(exId, beforeDay, true);   // after a deload, pick up from the last full session
+  // After a deload, or a slow tendon-friendly session (lighter on purpose), pick up from the last normal session
+  let h = historyFor(exId, beforeDay, true).filter(x => !x.e.slow);
+  if (!h.length) h = historyFor(exId, beforeDay).filter(x => !x.e.slow);
   if (!h.length) h = historyFor(exId, beforeDay);
   if (!h.length) return null;
   const last = h[h.length - 1];
@@ -1140,7 +1233,7 @@ function droppedLifts(day) {
   for (const x of allDoneSets(x => x.day < day && x.day >= addDays(day, -REGULAR_SPAN))) (seen[x.ex.id] ||= new Set()).add(x.day);
   const scheduled = autoMode() ? new Set() : new Set(Object.values(S.routines).flatMap(r => r.items.map(i => i.ex)));
   return Object.entries(seen).map(([id, days]) => ({ id, n: days.size, gap: daysBetween([...days].sort().pop(), day) }))
-    .filter(x => x.gap >= DROP_AFTER && (x.n >= REGULAR_DAYS || isFav(x.id)) && !subOf(x.id) && !scheduled.has(x.id) && !skipped(x.id) && canDo(x.id))
+    .filter(x => x.gap >= DROP_AFTER && (x.n >= REGULAR_DAYS || isFav(x.id)) && !subOf(x.id) && !isCare(x.id) && !scheduled.has(x.id) && !skipped(x.id) && canDo(x.id))
     .sort((a, b) => b.gap - a.gap);
 }
 function deloadDue(day) {
@@ -1484,19 +1577,22 @@ function adaptRoutine(r, day) {
       sets--;
     }
     const sameKind = E.kind === exById(it.ex).kind;
-    items.push({ ex, sets, r: sameKind ? it.r : E.kind === "time" ? 30 : 8, rHi: sameKind ? it.rHi : E.kind === "time" ? 45 : 12, w: ex === it.ex ? it.w : 0 });
+    items.push({ ex, sets, r: sameKind ? it.r : E.kind === "time" ? 30 : 8, rHi: sameKind ? it.rHi : E.kind === "time" ? 45 : 12, w: ex === it.ex ? it.w : 0, ...(it.care && ex === it.ex ? { care: true } : {}) });
     count(ex, sets);
   }
   // A compound movement a level behind the others goes first, while you're fresh (arms stay at the end)
   const lagIds = strengthLevels(day).groups.filter(g => g.lag && g.k !== "arms").flatMap(g => STD_GROUPS.find(x => x[0] === g.k)[2]);
   const li = items.findIndex(x => lagIds.includes(x.ex));
   if (li > 0) { const [x] = items.splice(li, 1); items.unshift(x); changes.push(`<b>${esc(exById(x.ex).name)}</b> first: that movement is a level behind your others`); }
+  // Joint care (balanced sessions add their own in buildSession): kept apart from changes, so Start isn't "adjusted" every day
+  let careLine = null;
+  if (!r.auto) { const c = careFor(day, items, ctx); if (c) { items.push({ ex: c.ex, ...c.n, w: 0, care: true }); careLine = c.line; count(c.ex, c.n.sets); } }
   // Deload week: half the sets (rounded up), at ~90% of the weight (set at Start)
   if (deloadOn(day)) {
     const before = items.reduce((a, x) => a + x.sets, 0);
     for (const x of items) x.sets = Math.ceil(x.sets / 2);
     changes.push(`Deload week: <b>${before} → ${items.reduce((a, x) => a + x.sets, 0)} sets</b>, weights about 90%, 3–4 reps left in each set`);
-    return { items, changes, deload: true };
+    return { items, changes, careLine, deload: true };
   }
   // 3. Top up to two fresh muscles your routines under-cover across a week, minus extra work already done this week
   //    (structural gaps, so a lower day doesn't fill in for the upper day that's coming anyway). Not on a lighter day.
@@ -1513,7 +1609,7 @@ function adaptRoutine(r, day) {
     for (const m of gaps) {
       if (added >= 2 || total >= base + 6) break;
       const gap = need(m); if (gap < 2) continue;
-      const pick = allEx().filter(e => (e.muscles[m] || 0) >= 1 && canDo(e.id) && !skipped(e.id) && !items.some(x => x.ex === e.id) && exerciseAdvice(e.id, day, { ...ctx, noAlts: true }).lvl === 0)
+      const pick = allEx().filter(e => (e.muscles[m] || 0) >= 1 && e.pattern !== "care" && canDo(e.id) && !skipped(e.id) && !items.some(x => x.ex === e.id) && exerciseAdvice(e.id, day, { ...ctx, noAlts: true }).lvl === 0)
         .sort((a, b) => isFav(b.id) - isFav(a.id) || (used[b.id] || 0) - (used[a.id] || 0) || Object.keys(a.muscles).length - Object.keys(b.muscles).length)[0];
       if (!pick) continue;
       const n = Math.min(3, Math.ceil(gap));
@@ -1523,7 +1619,7 @@ function adaptRoutine(r, day) {
       for (const [mm, w] of Object.entries(pick.muscles)) if (extra[mm] != null) extra[mm] += w * n;
     }
   }
-  return { items, changes };
+  return { items, changes, careLine };
 }
 // A week of the routines (each once) with gear you lack swapped out: sets per muscle, and the exercises involved
 function routineCoverage(day) {
@@ -1628,7 +1724,7 @@ function similarEx(exId, day, ctx = adviceCtx(day), n = 4) {
   const prim = Object.entries(exById(exId).muscles).filter(([, w]) => w >= .75).map(([m]) => m);
   if (!prim.length) return [];
   const sub = { ...ctx, noAlts: true };
-  return allEx().filter(e => e.id !== exId && !skipped(e.id) && canDo(e.id)).map(e => ({ e, ov: prim.reduce((a, m) => a + (e.muscles[m] || 0), 0) }))
+  return allEx().filter(e => e.id !== exId && !skipped(e.id) && canDo(e.id) && e.pattern !== "care").map(e => ({ e, ov: prim.reduce((a, m) => a + (e.muscles[m] || 0), 0) }))
     .filter(x => x.ov >= .75).map(x => ({ ...x, lvl: exerciseAdvice(x.e.id, day, sub).lvl })).filter(x => x.lvl < 2)
     .sort((a, b) => a.lvl - b.lvl || b.ov - a.ov || isFav(b.e.id) - isFav(a.e.id)).slice(0, n).map(x => x.e);
 }
@@ -1731,13 +1827,16 @@ function buildSession(day) {
   for (const m of gaps) {
     if (acc >= maxAcc) break;
     if (need(m) < 2) continue;   // an earlier pick may have covered it
-    const pick = allEx().filter(e => (e.muscles[m] || 0) >= 1 && free(e.id))
+    const pick = allEx().filter(e => (e.muscles[m] || 0) >= 1 && e.pattern !== "care" && free(e.id))
       .sort((a, b) => isFav(b.id) - isFav(a.id) || Object.keys(a.muscles).length - Object.keys(b.muscles).length || (turn(a.id) < turn(b.id) ? -1 : turn(a.id) > turn(b.id) ? 1 : 0))[0];
     if (!pick) continue;
     const at = Math.round(ctx.wk[m]);
     add(pick.id, numbers(pick.id, false), Math.max(2, Math.min(3, Math.ceil(need(m) / left))), `${lname(pick.id)}: ${MUSCLES[m].n.toLowerCase()} at ${at} of ${MUSCLES[m].lo}+ sets this week`);
     acc++;
   }
+  // Joint care last: one small exercise for a joint the session loads (or one you noted)
+  const care = careFor(day, items, ctx);
+  if (care) { items.push({ ex: care.ex, ...care.n, w: 0, care: true }); why.push(care.line); }
   // Every main movement rested: what's left is core and small-muscle work, so say that rather than "Balanced"
   const restedAny = rested.worked.size + rested.sore.size > 0;
   const name = picked.length ? (picked.length < SESSION_SLOTS.length && restedAny ? "Split: " : "Full body: ") + picked.map((k, i) => i ? SLOT_SUBS[k][0].toLowerCase() : SLOT_SUBS[k][0]).join(", ")
@@ -2075,6 +2174,32 @@ const fold = (id, summary, body, cls = "") => `<details class="fold ${cls}" id="
 const MSG_RANK = { bad: 0, warn: 1, good: 2, info: 3 };
 const msgRow = m => `<div class="msg ${m.lvl}"><span class="ic">${m.ic || { bad: "!", warn: "!", good: "★", info: "i" }[m.lvl]}</span><div>${m.t}</div></div>`;
 
+/* Rest-day mobility: an optional 10 minutes on days the plan says "Rest or light mobility". Never logged.
+   Moves for a joint you noted (unless it's sharp or swollen) or one running hot this week go first. */
+const MOBILITY = [
+  ["Cat–cow", "10 slow reps", "On hands and knees, round your back up, then let it sag, one section at a time.", ["lowerBack"]],
+  ["Open book", "8 each side", "Lie on your side, knees bent, arms out in front. Open the top arm across to the other side and follow it with your eyes.", ["shoulder", "lowerBack"]],
+  ["Wall slides", "10 reps", "Back and forearms against a wall. Slide your arms up as far as you can without your lower back arching.", ["shoulder"]],
+  ["90/90 hip switches", "8 each side", "Sit with both knees bent to 90°, one in front of you and one to the side. Swing both knees over to the other side, sitting tall.", ["hip"]],
+  ["Couch stretch", "45 s each side", "Back knee on a cushion by a wall or sofa, shin up against it, front foot planted. Squeeze the back glute.", ["hip", "knee"]],
+  ["Knee-to-wall ankle rocks", "10 each side", "Foot a few inches from a wall. Push the knee toward the wall over your toes, heel staying down.", ["ankle", "knee"]],
+  ["Wrist rocks", "30 s each way", "On hands and knees, rock gently forward and back over your palms, then over the backs of your hands.", ["wrist", "elbow"]],
+  ["Dead hang", "2 × 20–30 s", "Hang from the bar with your shoulders relaxed, breathing slowly.", ["shoulder", "elbow"], "pullupBar"],
+];
+function mobilityFor(day, n = 6) {
+  const issues = activeIssues(day), jr = jointRatios(day), have = equip().have;
+  const sharp = new Set(issues.filter(i => i.k.startsWith("joint:") && i.sev >= 3).map(i => i.k.slice(6)));
+  const noted = new Set(issues.filter(i => i.k.startsWith("joint:") && i.sev < 3).map(i => i.k.slice(6)));
+  const score = js => js.reduce((a, j) => a + (noted.has(j) ? 10 : 0) + (jr[j]?.ratio > 1.3 ? 5 : 0), 0);
+  return MOBILITY.map((m, k) => ({ m, k, sc: score(m[3]) })).filter(x => (!x.m[4] || have.includes(x.m[4])) && !x.m[3].some(j => sharp.has(j)))
+    .sort((a, b) => b.sc - a.sc || a.k - b.k).slice(0, n).map(x => x.m);
+}
+function mobilityFold(day) {
+  const ms = mobilityFor(day); if (!ms.length) return "";
+  return fold("mobility", "Optional: 10 minutes of mobility", `<p class="small muted" style="margin:6px 0">Easy, no strain, nothing to log. ${srcBtn("mobility")}</p>
+    <div class="list">${ms.map(([n, dose, how]) => `<div class="row"><div class="l"><b>${n}</b> <span class="small num">${dose}</span><div class="small muted">${how}</div></div></div>`).join("")}</div>`);
+}
+
 // Today changes with the day: a plan before training, the sets while training, a summary once finished
 /* Week strip: three days back, today, three ahead. Filled marks are logged, dashed ones planned. */
 const WEEK_ICON = {
@@ -2375,6 +2500,7 @@ function renderToday() {
     const why1 = p.why[1] || p.why[0] || "", reason = why1 ? why1[0].toUpperCase() + why1.slice(1) : "How the coach chose this";
     const more = `<div class="plan-more">
       ${adapt?.changes.length ? `<div class="adapt"><div class="label">Adjusted for today</div><ul>${adapt.changes.map(x => `<li>${x}</li>`).join("")}</ul></div>` : ""}
+      ${adapt?.careLine ? `<ul class="why"><li>${adapt.careLine} ${srcBtn("tendon")}</li></ul>` : ""}
       <ul class="why">${p.why.map(w => `<li>${w}</li>`).join("")}</ul>
       ${also.length ? `<div class="msgs">${also.map(msgRow).join("")}</div>` : ""}</div>`;
     return `${head}${p.kind === "lift" ? tip("plan") || tip("swap") : ""}
@@ -2385,6 +2511,7 @@ function renderToday() {
         ${p.kind === "done" ? `<div class="label">✓ Done</div>` : `<div class="label">${day === today ? "Suggested today" : "Suggested for this day"} <span class="pill ${KIND[p.kind][1]}">${KIND[p.kind][0]}</span>${deloadOn(day) ? ` <span class="pill neutral">Deload</span>` : ""}</div>`}
         <div class="pt">${esc(p.cardio ? p.cardio.name : p.title)}</div>
         ${p.cardio ? `<div class="small num">${p.cardio.mins}′${p.cardio.re ? ` · effort ${p.cardio.re}` : ""}${p.cardio.z2 ? ` · Zone 2 ${p.cardio.z2}′` : ""}${isZ2Walk(p.cardio) ? " · counts as a Zone 2 session" : ""}</div>` : p.note ? `<div class="small">${esc(p.note)}</div>` : ""}
+        ${p.kind === "rest" && /mobility/i.test(p.title) ? mobilityFold(day) : ""}
         ${fold("plan-fold", `<span class="reason">${reason}.</span> <span class="whyl">Why?</span>`, more, "whyfold")}
         ${planEx || addonRow ? `<div class="planex">${planEx}${addonRow}</div>` : ""}
         <div class="suggest startrow">${main}${p.kind !== "done" ? `<button class="btn big" data-act="elsesheet">Something else</button>` : `<button class="btn" data-act="openadd">+ Add exercise</button>`}</div>
@@ -2457,6 +2584,40 @@ function entryOpen(e, i, entries, auto = true) {
   // Nothing on the go: the next exercise you haven't started opens by itself
   return !entries.some(x => { const d = doneSets(x).length; return d && d < x.sets.length; }) && entries.findIndex(x => !doneSets(x).length) === i;
 }
+// A caution caused by a joint: offer a gentler version of the work (slow reps, lighter) and the joint's care exercise
+const SLOW_TXT = "3 seconds down, 3 up, about ¾ of your usual weight. Some discomfort (up to 3 out of 10) is fine if it has settled by the next morning.";
+function tendonRow(adv, e, i, day, entries, actx) {
+  const t = adv.tendon; if (!t) return "";
+  const slow = adv.lvl === 1 && !e.slow && exById(e.ex).kind !== "time" ? `<button class="chipbtn" data-act="slow" data-i="${i}">Slow version</button>` : "";
+  const c = careOptions(t.j, day, actx, new Set(entries.map(x => x.ex)))[0];
+  const care = c ? `<button class="chipbtn" data-act="swap" data-i="${i}" data-id="${esc(c)}">${esc(exById(c).name)}</button>` : "";
+  return slow || care ? `<div class="swaps">Gentler on your ${JOINT_NAMES[t.j]}: ${slow}${care} ${srcBtn("tendon")}</div>` : "";
+}
+// Lighter weight for the slow version: about ¾, rounded down to what you can load
+function slowWeight(exId, w) { if (!(w > 0) || exById(exId).kind !== "weight") return w; const x = loadableAtMost(w * .75, exId, plateKit(exId)); return x > 0 ? x : w; }
+
+/* ---------- Range tips ----------
+   Shown in the exercise's how-to, and on its card when today's note says the joints or muscles it needs are stiff or tight.
+   Stretching doesn't prevent injury, but a minute of targeted mobility can help when range is what limits a lift (SOURCES.mobility). */
+const RANGE_SQUAT = "Heels lift or you can't sit deep: 10 knee-to-wall ankle rocks each side and a few slow bodyweight squats, holding the bottom. Small plates under your heels help in the meantime.";
+const RANGE_SPLIT = "Back hip feels pulled or the front heel lifts: 30 seconds of couch stretch each side and 10 ankle rocks before the first set. A slightly longer stance helps too.";
+const RANGE_HINGE = "Back rounds before the weight reaches mid-shin: stop each rep where your back is still flat (for deadlifts, raise the bar on plates). Hamstring range comes from the lift itself over a few weeks.";
+const RANGE_OH = "Lower back arches to get the weight overhead: 8 open books each side and 10 wall slides first, and squeeze your glutes during the set.";
+const RANGE = {
+  squat: { js: ["ankle", "hip"], ms: ["quads", "glutes"], t: RANGE_SQUAT }, goblet: { js: ["ankle", "hip"], ms: ["quads", "glutes"], t: RANGE_SQUAT },
+  front_squat: { js: ["ankle", "hip", "wrist"], ms: ["quads", "glutes"], t: RANGE_SQUAT + " If your wrists can't hold the rack, cross your arms or use straps." },
+  split_squat: { js: ["hip", "ankle"], ms: ["quads"], t: RANGE_SPLIT }, lunge: { js: ["hip", "ankle"], ms: ["quads"], t: RANGE_SPLIT },
+  deadlift: { js: ["lowerBack", "hip"], ms: ["hamstrings"], t: RANGE_HINGE }, rdl: { js: ["lowerBack", "hip"], ms: ["hamstrings"], t: RANGE_HINGE }, sl_rdl: { js: ["hip"], ms: ["hamstrings"], t: RANGE_HINGE },
+  ohp: { js: ["shoulder", "lowerBack"], ms: ["lats"], t: RANGE_OH }, db_ohp: { js: ["shoulder", "lowerBack"], ms: ["lats"], t: RANGE_OH },
+  pullup: { js: ["shoulder"], ms: ["lats"], t: "Arms won't straighten overhead comfortably: hang from the bar for 20–30 seconds, relaxed, before the first set." },
+  chinup: { js: ["shoulder"], ms: ["lats"], t: "Arms won't straighten overhead comfortably: hang from the bar for 20–30 seconds, relaxed, before the first set." },
+};
+// The tip, when today's issues say stiff or tight (a mild joint note, or a muscle noted as tight or sore) somewhere this lift needs range
+function rangeTip(exId, actx) {
+  const r = RANGE[exId]; if (!r) return null;
+  return actx.issues.some(i => { const [type, what] = i.k.split(":"); return (type === "joint" && i.sev === 1 && r.js.includes(what)) || (type === "sore" && r.ms.includes(what)); }) ? r.t : null;
+}
+
 function renderEntry(e, i, day, entries, actx, auto) {
   const ex = exById(e.ex), key = entryKey(e, i);
   const unitLbl = ex.kind === "time" ? "sec" : "reps";
@@ -2495,7 +2656,8 @@ function renderEntry(e, i, day, entries, actx, auto) {
   let target = "", tcls = "info";
   if (!started) {
     const again = lastSets.length && !same ? ` <button class="linkbtn" data-act="repeat" data-i="${i}">Same again</button>` : "";
-    if (dp) target = `${srcBtn("deload")} <b>Last full:</b> <span class="num">${lastTxt}</span> → <b>Deload:</b> <span class="num">${doneTxt(dp)}, ${dp.n} set${dp.n > 1 ? "s" : ""}</span>.
+    if (e.slow) { tcls = "warn"; target = `${srcBtn("tendon")} <b>Slow version:</b> ${SLOW_TXT} <button class="linkbtn" data-act="slowoff" data-i="${i}">Back to normal</button>`; }
+    else if (dp) target = `${srcBtn("deload")} <b>Last full:</b> <span class="num">${lastTxt}</span> → <b>Deload:</b> <span class="num">${doneTxt(dp)}, ${dp.n} set${dp.n > 1 ? "s" : ""}</span>.
       ${ex.kind === "weight" && dp.w >= dp.top ? "Same weight (the step is too big to drop). " : ""}${ex.kind === "time" ? "Stop well before it gets hard." : "Stop with 3–4 reps left."}${dlSame ? "" : ` <button class="linkbtn" data-act="dlapply" data-i="${i}">Use deload</button>`}`;
     else if (!prog) target = ex.kind === "weight" && !e.sets.some(s => s.w) ? "First time: pick a weight you could lift 2–3 more reps than the target with good form. Go lighter if unsure; the coach takes it from there." : "";
     else if (hold) target = `Last <span class="num">${lastTxt}</span>. Hold the weight today: ${esc(S.sessions[day].trim)}.${again}`;
@@ -2546,7 +2708,9 @@ function renderEntry(e, i, day, entries, actx, auto) {
       <div class="eh"><button class="exname" data-act="exopen" data-i="${i}" aria-expanded="true"><span class="nm">${esc(ex.name)}</span><span class="sub">${prim}${e.rHi ? ` · ${e.rLo}–${e.rHi}${ex.kind === "time" ? "s" : " reps"}` : ""}</span></button>
         <div class="rowbtns">${helpBtn(e.ex, ex.name)}<button class="iconbtn sm" data-act="exmenu" data-i="${i}" aria-expanded="${menu}" aria-label="More for ${esc(ex.name)}">⋯</button></div></div>
       ${menu ? `<div class="exmenu"><button class="linkbtn" data-act="addset" data-i="${i}">+ Set</button>${e.sets.length > 1 ? `<button class="linkbtn" data-act="rmset" data-i="${i}">− Set</button>` : ""}${started ? "" : `<button class="linkbtn" data-act="swapsheet" data-i="${i}">⇄ Swap</button>`}<button class="linkbtn danger" data-act="rm" data-i="${i}">Remove</button></div>` : ""}
-      ${adv.lvl ? `<div class="hint ${adv.lvl >= 2 ? "bad" : "warn"}"><b>${adv.lvl >= 2 ? "Not the best right now" : "Careful"}:</b> ${esc(adv.reasons.join("; "))}.${adv.alts.length ? `<div class="swaps">Swap for: ${adv.alts.map(a => `<button class="chipbtn" data-act="swap" data-i="${i}" data-id="${esc(a.id)}">${esc(a.name)}</button>`).join("")}</div>` : ""}</div>` : ""}
+      ${adv.lvl ? `<div class="hint ${adv.lvl >= 2 ? "bad" : "warn"}"><b>${adv.lvl >= 2 ? "Not the best right now" : "Careful"}:</b> ${esc(adv.reasons.join("; "))}.${tendonRow(adv, e, i, day, entries, actx)}${adv.alts.length ? `<div class="swaps">Swap for: ${adv.alts.map(a => `<button class="chipbtn" data-act="swap" data-i="${i}" data-id="${esc(a.id)}">${esc(a.name)}</button>`).join("")}</div>` : ""}</div>` : ""}
+      ${!started && (e.care || ex.pattern === "care") ? `<div class="hint info">${srcBtn("tendon")} <b>Joint care:</b> ${CARE_TEMPO}</div>` : ""}
+      ${!started && rangeTip(e.ex, actx) ? `<div class="hint info"><b>Stiff today?</b> ${esc(rangeTip(e.ex, actx))}</div>` : ""}
       ${target ? `<div class="hint ${tcls} target">${target}</div>` : ""}
       ${wuRow}
       ${allDone || knowsColumns() ? "" : `<div class="setrow small muted" aria-hidden="true"><span></span><span class="label">${ex.kind === "time" ? "" : ex.kind === "bodyweight" ? "Added load" : "Weight"}</span><span class="label">${ex.kind === "time" ? "Seconds" : "Reps"}</span><span></span></div>`}
@@ -3204,7 +3368,9 @@ function renderSettings() {
       ${fold("plateadd", "+ Other size", `<div class="plateadd"><input id="pa-w" inputmode="decimal" placeholder="Size" aria-label="Plate size" style="width:80px"><select id="pa-u" aria-label="Plate unit">${["lb", "kg"].map(u => `<option ${u === L.unit ? "selected" : ""}>${u}</option>`).join("")}</select><button class="btn" data-act="plateadd">Add a pair</button></div>`)}`
       : LOADABLE.filter(k => eq.have.includes(k)).map(maxRow).join("")}
       <div class="list" style="margin-top:8px"><div class="row"><div class="l"><b>Warm-up sets</b><div class="small muted">A short ramp before squats, hinges, presses and rows. Not logged as sets. ${srcBtn("warmup")}</div></div>
-        <button class="chipbtn ${S.settings.warmups === false ? "" : "primary"}" data-act="warmups" aria-pressed="${S.settings.warmups !== false}">${S.settings.warmups === false ? "Off" : "On"}</button></div></div>
+        <button class="chipbtn ${S.settings.warmups === false ? "" : "primary"}" data-act="warmups" aria-pressed="${S.settings.warmups !== false}">${S.settings.warmups === false ? "Off" : "On"}</button></div>
+        <div class="row"><div class="l"><b>Joint care</b><div class="small muted">One small, slow exercise per session for a joint it loads, such as wrist curls for the elbows. ${srcBtn("tendon")}</div></div>
+        <button class="chipbtn ${careOn() ? "primary" : ""}" data-act="jointcare" aria-pressed="${careOn()}">${careOn() ? "On" : "Off"}</button></div></div>
     </section>`; })() : ""}`;
   if (page === "exercises") {
     const view = S.exView === "map" ? "map" : "list";
@@ -3538,6 +3704,26 @@ SOURCES.tape = { t: "Tape vs the scale's body fat", p: [
   "With height, the US Navy method turns waist and neck (and hips, for women) into a body-fat estimate. For a single person it can be 3–4 points off DEXA in either direction, but because the error is mostly a fixed offset, its trend is much steadier than a scale's daily number.",
   "Measure every 2 weeks, in the morning before eating, same spots and same side, tape snug but not pressing in. Changes smaller than about a quarter inch are within measuring error."],
   refs: [["Hodgdon & Beckett 1984, the Navy circumference equations (Naval Health Research Center)", "https://apps.dtic.mil/sti/citations/ADA143890"], ["Kyle et al. 2004, bioelectrical impedance analysis in practice (Clinical Nutrition)", "https://pubmed.ncbi.nlm.nih.gov/15556267/"], ["Ross et al. 2020, waist circumference as a vital sign (Nature Reviews Endocrinology)", "https://pubmed.ncbi.nlm.nih.gov/31959973/"]] };
+SOURCES.tendon = { t: "Tendons and joint care", p: [
+  "Tendons adapt to training, but slowly. Muscle responds within weeks; tendon stiffness and structure change over months, and the core of an adult tendon barely renews at all. Most tendon trouble in lifters comes from load rising faster than the tendon can keep up, which is why Iron Ledger watches each joint's weekly load against your usual and caps the rise.",
+  "What tendons respond to is load held under tension: heavy, slow reps and long holds. Studies that stretched tendons hard and slowly (about 3 seconds per contraction) found the biggest gains in tendon stiffness. For painful tendons, heavy slow resistance (3 seconds down, 3 up) worked as well as the classic slow-lowering programmes for the knee and the Achilles, and people stuck to it better.",
+  "Pain while you do it isn't automatically a stop sign. Tendon programmes commonly allow some discomfort during the exercise as long as it has settled by the next morning; Iron Ledger uses a cautious 3 out of 10. Sharp pain, swelling or pain that builds day to day is different: rest it, and see someone if it lasts. Holds (isometrics) were once thought to relieve tendon pain on the spot; later trials found they aren't better than other slow exercise for that.",
+  "Joint care adds one small, slow exercise per session for a joint the session loads: wrist curls for the elbows, external rotations for the shoulders, wall sits for the knees, slow single-leg calf raises for the Achilles. It's light work, and the main lifts remain the main thing building your tendons."],
+  refs: [["Bohm, Mersmann & Arampatzis 2015, how tendons adapt to loading (Sports Medicine – Open)", "https://pubmed.ncbi.nlm.nih.gov/?term=Bohm+Mersmann+Arampatzis+2015+human+tendon+adaptation"],
+    ["Heinemeier et al. 2013, adult tendon core collagen is not renewed (FASEB J)", "https://pubmed.ncbi.nlm.nih.gov/?term=Heinemeier+2013+lack+of+tissue+renewal+human+adult+Achilles+tendon"],
+    ["Kongsgaard et al. 2009, heavy slow resistance for patellar tendinopathy (Scand J Med Sci Sports)", "https://pubmed.ncbi.nlm.nih.gov/?term=Kongsgaard+2009+heavy+slow+resistance+patellar+tendinopathy"],
+    ["Beyer et al. 2015, heavy slow resistance vs eccentric training for the Achilles (Am J Sports Med)", "https://pubmed.ncbi.nlm.nih.gov/?term=Beyer+2015+heavy+slow+resistance+eccentric+Achilles"],
+    ["Silbernagel et al. 2007, the pain-monitoring model (Am J Sports Med)", "https://pubmed.ncbi.nlm.nih.gov/?term=Silbernagel+2007+continued+sports+activity+pain+monitoring+Achilles"],
+    ["Holden et al. 2020, isometric exercise and pain in patellar tendinopathy (J Sci Med Sport)", "https://pubmed.ncbi.nlm.nih.gov/?term=Holden+2020+isometric+exercise+pain+patellar+tendinopathy+randomized+crossover"],
+    ["Lauersen et al. 2014, exercise to prevent sports injuries (Br J Sports Med)", "https://pubmed.ncbi.nlm.nih.gov/?term=Lauersen+2014+effectiveness+exercise+interventions+prevent+sports+injuries"]] };
+SOURCES.mobility = { t: "Stretching and mobility", p: [
+  "Stretching doesn't prevent injuries: in the largest analysis of prevention trials, it had no measurable effect, while strength training cut sports injuries by about a third and overuse injuries by about half. It doesn't prevent soreness either.",
+  "Lifting through a full range builds flexibility about as well as stretching does, so a well-run lifting week already covers most of it. Long static stretches right before lifting (a minute or more per muscle) can cost a little strength; short ones don't.",
+  "Where mobility work earns its place is when a lack of range spoils a lift: stiff ankles in a squat, tight shoulders overhead. Iron Ledger offers a short routine on rest days and a targeted tip on a lift's card when your note says something is stiff or tight. Both are optional and never logged."],
+  refs: [["Lauersen et al. 2014, exercise to prevent sports injuries (Br J Sports Med)", "https://pubmed.ncbi.nlm.nih.gov/?term=Lauersen+2014+effectiveness+exercise+interventions+prevent+sports+injuries"],
+    ["Afonso et al. 2021, strength training vs stretching for range of motion (Healthcare)", "https://pubmed.ncbi.nlm.nih.gov/?term=Afonso+2021+strength+training+versus+stretching+range+of+motion"],
+    ["Behm et al. 2016, acute effects of stretching on performance (Appl Physiol Nutr Metab)", "https://pubmed.ncbi.nlm.nih.gov/?term=Behm+2016+acute+effects+muscle+stretching+physical+performance"],
+    ["Herbert, de Noronha & Kamper 2011, stretching and soreness (Cochrane)", "https://pubmed.ncbi.nlm.nih.gov/?term=Herbert+2011+stretching+to+prevent+or+reduce+muscle+soreness+Cochrane"]] };
 function srcBtn(key) { return `<button class="help src" data-act="src" data-k="${key}" aria-label="Sources: ${esc(SOURCES[key].t)}">?</button>`; }
 function openSource(key) {
   const x = SOURCES[key]; if (!x) return;
@@ -3578,7 +3764,7 @@ function openHelp(exId, sec = "how", keep) {
       ${prefControls(exId)}
       ${k >= 0 ? `<div class="prefrow"><span class="small">Move it in your order for ${SLOT_SUBS[sub][0].toLowerCase()}</span><span class="rowbtns"><button class="iconbtn sm" data-act="rank" data-sub="${sub}" data-id="${esc(exId)}" data-d="-1" aria-label="Move ${esc(ex.name)} up" ${k ? "" : "disabled"}>↑</button><button class="iconbtn sm" data-act="rank" data-sub="${sub}" data-id="${esc(exId)}" data-d="1" aria-label="Move ${esc(ex.name)} down" ${k < list.length - 1 ? "" : "disabled"}>↓</button></span></div>` : ""}
       ${gear}`;
-  } else body = `${g ? `${sect("Setup", g.s)}${sect("The rep", g.r, "steps")}${sect("Posture cues", g.c, "cues")}${sect("Common mistakes", g.m, "mistakes")}`
+  } else body = `${g ? `${sect("Setup", g.s)}${sect("The rep", g.r, "steps")}${sect("Posture cues", g.c, "cues")}${sect("Common mistakes", g.m, "mistakes")}${sect("If range limits you", RANGE[exId] && [RANGE[exId].t])}`
         : `<p class="muted">This is one of your own exercises, so there's no write-up for it. General rules: brace your abs before each rep, move through a full range you can control, and lower the weight more slowly than you lift it.</p>`}
       <p class="hint warn" style="margin-top:14px">${GUIDE_ALWAYS}</p>${gear}`;
   const html = `<div class="sheet-bg" data-act="closehelp"><div class="sheet guide" role="dialog" aria-modal="true" aria-labelledby="guide-title" data-live="ex">
@@ -3750,6 +3936,7 @@ document.addEventListener("click", async ev => {
           : Array.from({ length: trim ? Math.max(1, it.sets - 1) : it.sets }, () => ({ w, r, done: false }));
         if (dp) e.dl = { n: dp.n, w: dp.w, r: dp.r };
         if (it.rHi) { e.rLo = it.r; e.rHi = it.rHi; }
+        if (it.care) e.care = true;
         s.entries.push(e); } s.routine = r.id; if (slots) s.slots = slots; s.finished = false; });
       toast(`Started ${r.name}${dl ? " as a deload" : plan.changes.length ? ` with ${plan.changes.length} change${plan.changes.length > 1 ? "s" : ""} for today` : ""}${trim ? `, one set lighter (${trim})` : ""}`); break;
     }
@@ -3788,6 +3975,9 @@ document.addEventListener("click", async ev => {
     case "plateadd": { const w = parseFloat($("#pa-w").value), u = $("#pa-u").value; if (!(w > 0 && w <= 200)) { toast("Enter a plate size"); break; }
       const L = plateLoad(), k = plateKey(+w.toFixed(2), u); savePlates({ ...L, plates: { ...L.plates, [k]: (L.plates[k] || 0) + 1 } }); render(); toast(`Added a pair of ${+w.toFixed(2)} ${u}`); await saveDoc("settings/main", S.settings); break; }
     case "warmups": S.settings = { ...S.settings, warmups: S.settings.warmups === false }; render(); await saveDoc("settings/main", S.settings); break;
+    case "slow": mutate(() => { const x = E(); x.slow = { w: x.sets.map(st => st.w || 0) }; x.sets.forEach(st => { if (!st.done) st.w = slowWeight(x.ex, st.w); }); }); toast("Slow version: lighter, 3 seconds each way"); break;
+    case "slowoff": mutate(() => { const x = E(), w = x.slow?.w || []; x.sets.forEach((st, k) => { if (!st.done && w[k] != null) st.w = w[k]; }); delete x.slow; }); break;
+    case "jointcare": S.settings = { ...S.settings, jointCare: S.settings.jointCare === false }; render(); await saveDoc("settings/main", S.settings); break;
     case "wu": mutate(() => { const k = +b.dataset.k, w = E().wu || []; E().wu = w.includes(k) ? w.filter(x => x !== k) : [...w, k]; }); break;
     case "wset": mutate(() => { const sets = E().sets, old = sets[j].w, w = +b.dataset.w; for (let n = j; n < sets.length; n++) if (!sets[n].done && (n === j || sets[n].w === old)) sets[n].w = w; }); break;
     case "bump": mutate(() => { const n = +b.dataset.n; E().sets.forEach(s => { if (!s.done) { s.w = Math.max(0, +((s.w || 0) + n).toFixed(2)); if (n > 0 && E().rLo) s.r = E().rLo; } }); }); break;

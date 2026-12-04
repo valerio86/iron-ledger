@@ -554,6 +554,24 @@ function run() {
     const s = { ...session(ago(20), entry("tri_oh", 20, 10)), ...session(ago(12), entry("skull", 20, 10)) };
     scene({ sessions: s, settings: { ...dbGear, prefs: { fav: ["tri_oh", "skull"] } } }, () => ok(!buildSession(today).items.some(x => x.ex === "skull"), "most recent one picked again"));
   });
+  // One exercise list
+  test("list: search by name, muscle or movement; a muscle filter keeps exercises that work it, most direct first", () => scene({ settings: dbGear }, () => {
+    S.exq.lib = "curl"; S.exm.lib = null; let h = exListBody("lib"); ok(h.includes("Hammer curl") && !h.includes("Deadlift"), "name");
+    S.exq.lib = "joint care"; h = exListBody("lib"); ok(h.includes("Wall sit") && !h.includes("Hammer curl"), "movement");
+    S.exq.lib = ""; S.exm.lib = "biceps"; h = exListBody("lib"); ok(h.indexOf("Barbell curl") < h.indexOf("Barbell row") && !h.includes("Deadlift"), "muscle");
+    ok(h.includes('data-act="help"') && !h.includes('data-act="add"'), "Setup rows open the exercise sheet");
+    S.exq.add = "plank"; S.exm.add = null; ok(exListBody("add").includes('data-act="add"'), "Add rows add");
+    S.exq.lib = S.exq.add = ""; S.exm.lib = null;
+  }));
+  test("list: typing in Add exercise narrows the rows and keeps the search box", () => scene({ settings: dbGear }, () => {
+    const saved = S.day; S.day = today;
+    try {
+      openAdd(); const inp = $("#sheet [data-exsearch]"); ok(inp && document.activeElement === inp, "focused");
+      inp.value = "wall"; inp.dispatchEvent(new Event("input", { bubbles: true }));
+      ok($("#sheet [data-exsearch]") === inp, "same input"); const rows = [...document.querySelectorAll("#sheet .exrow")].map(b => b.dataset.id); eq(rows, ["wall_sit"]);
+      document.querySelector('#sheet [data-act=exm][data-m="chest"]').click(); ok($("#sheet .exl-body").textContent.includes("No match"), "wall sit doesn't train chest");
+    } finally { closeSheet(true); S.day = saved; S.exq.add = ""; S.exm.add = null; }
+  }));
   // Joint care, tendon-friendly options, range tips, rest-day mobility
   const noted = (txt, extra = {}) => ({ [today]: { date: today, entries: [], note: txt, issues: parseNote(txt) }, ...extra });
   test("care: a balanced session ends with one joint-care exercise for a joint it loads", () => scene({ settings: dbGear }, () => {

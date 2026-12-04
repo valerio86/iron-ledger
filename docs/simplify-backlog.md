@@ -17,7 +17,6 @@ Done in the layout recut (Today · Week · Progress, with Setup behind the gear)
 
 ## To consider
 
-- One exercise list with search and a muscle filter, shared by Setup → Exercises, Add exercise and the routine editor (the map stays as a second view).
 - Exercise names as the button for the exercise sheet where the row isn't already a button, so the ? can go.
 - Swap inside the exercise sheet, so a stalled-lift or bring-it-back question opens the sheet at the right section.
 - A "Why?" sheet for numbers (what it means, today's inputs, sources) in place of the remaining standing paragraphs and the two kinds of ? button.

@@ -203,6 +203,10 @@ details.fold[open] > summary::before { content: "▾ "; }
 .sheet { background: var(--surface); width: 100%; max-width: 720px; max-height: 86%; border-radius: 16px 16px 0 0; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom, 0px); }
 .sheet .sh { padding: 14px 16px 8px; display: grid; gap: 10px; border-bottom: 1px solid var(--line); }
 .sheet .sb { overflow-y: auto; padding: 8px 16px 16px; }
+.exlist, .block:has(.exlist) { min-width: 0; max-width: 100%; }
+.mfilter { max-width: 100%; flex-wrap: nowrap; overflow-x: auto; margin: 8px 0 2px; padding-bottom: 4px; scrollbar-width: none; }
+.mfilter .chipbtn { flex: none; }
+.mfilter .chipbtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .search { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--bg); }
 .exrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); width: 100%; background: transparent; border-inline: 0; border-top: 0; text-align: left; }
 .exrow .l { min-width: 0; }

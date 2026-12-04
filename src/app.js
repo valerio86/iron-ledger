@@ -3373,10 +3373,10 @@ function renderSettings() {
         <button class="chipbtn ${careOn() ? "primary" : ""}" data-act="jointcare" aria-pressed="${careOn()}">${careOn() ? "On" : "Off"}</button></div></div>
     </section>`; })() : ""}`;
   if (page === "exercises") {
-    const view = S.exView === "map" ? "map" : "list";
+    const view = ["picks", "map"].includes(S.exView) ? S.exView : "all";
     return `${back}
-    <div class="seg" role="group" aria-label="Exercises view">${[["list", "Your picks"], ["map", "Map"]].map(([k, n]) => `<button data-act="exview" data-v="${k}" aria-pressed="${view === k}">${n}</button>`).join("")}</div>
-    ${view === "map" ? renderExMap() : `${renderPicks()}
+    <div class="seg" role="group" aria-label="Exercises view">${[["all", "All"], ["picks", "Your picks"], ["map", "Map"]].map(([k, n]) => `<button data-act="exview" data-v="${k}" aria-pressed="${view === k}">${n}</button>`).join("")}</div>
+    ${view === "map" ? renderExMap() : view === "all" ? `<section class="block">${exList("lib")}</section>` : `${renderPicks()}
     <section class="block">
       <h2>Your own exercises</h2>
       ${cs.length ? `<div class="list">${cs.map(e => `<div class="row"><div class="l"><b>${esc(e.name)}</b><div class="small muted">${PATTERN_NAMES[e.pattern]} · ${Object.entries(e.muscles).map(([m, w]) => `${MUSCLES[m]?.n}${w < 1 ? " (½)" : ""}`).join(", ")}</div></div><button class="linkbtn" data-act="delex" data-id="${esc(e.id)}" style="color:var(--bad)">${S.confirmDel === e.id ? "Confirm delete" : "Delete"}</button></div>`).join("")}</div>` : `<p class="small muted" style="margin:0">${BUILTIN.length} common lifts are built in. Add anything else here.</p>`}
@@ -3536,38 +3536,66 @@ function drawLinks() {
 }
 
 /* ---------- Add-exercise sheet ---------- */
-function openAdd(q = "") {
-  const c = coach(S.day);
-  const fat = c.fatPre;
-  const groups = {};
-  const ql = q.trim().toLowerCase();
-  for (const e of allEx()) {
-    if (ql && !e.name.toLowerCase().includes(ql) && !Object.keys(e.muscles).some(m => MUSCLES[m]?.n.toLowerCase().includes(ql))) continue;
-    (groups[e.pattern] ||= []).push(e);
+/* ---------- One exercise list ----------
+   Search plus a muscle filter, grouped by movement. Shared by Add exercise, the routine editor's picker (ctx "add")
+   and Setup → Exercises → All (ctx "lib"). Typing or tapping a muscle redraws only the rows, so the search box keeps focus. */
+S.exq = {}; S.exm = {};
+function exMatches(e, ql, m) {
+  if (m && !(e.muscles[m] > 0)) return false;
+  return !ql || e.name.toLowerCase().includes(ql) || (PATTERN_NAMES[e.pattern] || "").toLowerCase().includes(ql)
+    || Object.keys(e.muscles).some(k => MUSCLES[k]?.n.toLowerCase().includes(ql));
+}
+function exListBody(ctx) {
+  const ql = (S.exq[ctx] || "").trim().toLowerCase(), m = S.exm[ctx] || null, add = ctx === "add";
+  const list = allEx().filter(e => exMatches(e, ql, m)).sort((a, b) => m ? (b.muscles[m] || 0) - (a.muscles[m] || 0) || a.name.localeCompare(b.name) : 0);
+  const groups = {}; for (const e of list) (groups[e.pattern] ||= []).push(e);
+  let tag = () => "", why = () => "", top = "";
+  if (add) {
+    const c = coach(S.day), fat = c.fatPre, actx = { ...adviceCtx(S.day), noAlts: true }, advs = Object.fromEntries(list.map(e => [e.id, exerciseAdvice(e.id, S.day, actx)]));
+    tag = e => {
+      const a = advs[e.id];
+      if (!canDo(e.id)) return `<span class="pill neutral">Needs gear</span>`;
+      const sk = skipOf(e.id);
+      if (sk) return `<span class="pill neutral">${sk.k === "never" ? "Never list" : "Skipped"}</span>`;
+      if (S.addFor) return "";
+      if (a.lvl >= 2) return `<span class="pill bad">Not now</span>`;
+      if (a.lvl === 1) return `<span class="pill warn">Caution</span>`;
+      const rec = Object.entries(e.muscles).some(([mm, w]) => w >= .75 && readiness(fat[mm]) === "rec");
+      return `<span class="pill ${rec ? "neutral" : "good"}">${rec ? "Recovering" : "Good"}</span>`;
+    };
+    why = e => advs[e.id].lvl && !S.addFor ? `<div class="small" style="color:var(--${advs[e.id].lvl >= 2 ? "bad" : "warn"})">${esc(advs[e.id].reasons[0])}</div>` : "";
+    if (!ql && !m && !S.addFor && c.gaps.length && c.exSuggest.length) top = `<div class="label grouphdr">Fresh and short this week</div><div class="suggest" style="margin-bottom:6px">${c.exSuggest.map(e => `<button class="chipbtn" data-act="add" data-id="${esc(e.id)}">+ ${esc(e.name)}</button>`).join("")}</div>`;
+  } else {
+    const used = usedCounts();
+    tag = e => !canDo(e.id) ? `<span class="pill neutral">Needs gear</span>` : used[e.id] ? `<span class="small muted num">${used[e.id]} sets</span>` : "";
   }
-  const actx = { ...adviceCtx(S.day), noAlts: true };
-  const advs = Object.fromEntries(allEx().map(e => [e.id, exerciseAdvice(e.id, S.day, actx)]));
-  const tag = e => {
-    const a = advs[e.id];
-    if (!canDo(e.id)) return `<span class="pill neutral">Needs gear</span>`;
-    const sk = skipOf(e.id);
-    if (sk) return `<span class="pill neutral">${sk.k === "never" ? "Never list" : "Skipped"}</span>`;
-    if (S.addFor) return "";
-    if (a.lvl >= 2) return `<span class="pill bad">Not now</span>`;
-    if (a.lvl === 1) return `<span class="pill warn">Caution</span>`;
-    const rec = Object.entries(e.muscles).some(([m, w]) => w >= .75 && readiness(fat[m]) === "rec");
-    return `<span class="pill ${rec ? "neutral" : "good"}">${rec ? "Recovering" : "Good"}</span>`;
-  };
-  const why = e => advs[e.id].lvl && !S.addFor ? `<div class="small" style="color:var(--${advs[e.id].lvl >= 2 ? "bad" : "warn"})">${esc(advs[e.id].reasons[0])}</div>` : "";
+  const mus = e => Object.entries(e.muscles).filter(([, w]) => w >= .75).map(([k]) => MUSCLES[k]?.n).join(" · ") || Object.keys(e.muscles).map(k => MUSCLES[k]?.n).join(" · ");
+  const row = e => `<div class="exline"><button class="exrow" data-act="${add ? "add" : "help"}" data-id="${esc(e.id)}"><div class="l"><div>${esc(e.name)}${prefMark(e.id)}</div><div class="small muted">${mus(e)}</div>${why(e)}</div>${tag(e)}</button>${add ? helpBtn(e.id, e.name) : ""}</div>`;
+  // Filtered by a muscle: the exercises that train it most directly first, split into main mover and helper
+  const sections = m ? [[`${MUSCLES[m].n}: main mover`, list.filter(e => e.muscles[m] >= .75)], [`${MUSCLES[m].n}: helps`, list.filter(e => e.muscles[m] < .75)]]
+    : Object.entries(PATTERN_NAMES).map(([k, n]) => [n, groups[k] || []]);
+  const body = sections.filter(([, l]) => l.length).map(([n, l]) => `<div class="label grouphdr">${n}</div>` + l.map(row).join("")).join("");
+  return top + (body || `<p class="muted">No match.${add ? " Add it under Setup → Exercises." : ""}</p>`);
+}
+function exList(ctx) {
+  const m = S.exm[ctx] || null;
+  return `<div class="exlist" data-ctx="${ctx}">
+    <input class="search" data-exsearch="${ctx}" placeholder="Search by name or muscle" value="${esc(S.exq[ctx] || "")}" autocomplete="off" aria-label="Search exercises">
+    <div class="suggest mfilter" role="group" aria-label="Filter by muscle">${Object.entries(MUSCLES).map(([k, M]) => `<button class="chipbtn" data-act="exm" data-ctx="${ctx}" data-m="${k}" aria-pressed="${m === k}">${M.n}</button>`).join("")}</div>
+    <div class="exl-body">${exListBody(ctx)}</div></div>`;
+}
+function refreshExList(ctx) {
+  const box = document.querySelector(`.exlist[data-ctx="${ctx}"]`); if (!box) return;
+  box.querySelector(".exl-body").innerHTML = exListBody(ctx);
+  box.querySelectorAll("[data-act=exm]").forEach(b => b.setAttribute("aria-pressed", String(S.exm[ctx] === b.dataset.m)));
+}
+function openAdd() {
+  S.exq.add = ""; S.exm.add = null;
   $("#sheet").innerHTML = `<div class="sheet-bg" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Add exercise">
-    <div class="sh"><div style="display:flex;justify-content:space-between;align-items:center"><h2>${S.addFor ? "Add to routine" : "Add exercise"}</h2><button class="x iconbtn" data-act="closesheet" aria-label="Close">×</button></div>
-    <input class="search" id="exsearch" placeholder="Search by name or muscle" value="${esc(q)}" autocomplete="off"></div>
-    <div class="sb">${!ql && !S.addFor && c.gaps.length && c.exSuggest.length ? `<div class="label grouphdr">Fresh and short this week</div><div class="suggest" style="margin-bottom:6px">${c.exSuggest.map(e => `<button class="chipbtn" data-act="add" data-id="${esc(e.id)}">+ ${esc(e.name)}</button>`).join("")}</div>` : ""}
-    ${Object.entries(PATTERN_NAMES).filter(([k]) => groups[k]).map(([k, n]) => `<div class="label grouphdr">${n}</div>` + groups[k].map(e => `
-      <div class="exline"><button class="exrow" data-act="add" data-id="${esc(e.id)}"><div class="l"><div>${esc(e.name)}</div><div class="small muted">${Object.entries(e.muscles).filter(([, w]) => w >= .75).map(([m]) => MUSCLES[m]?.n).join(" · ")}</div>${why(e)}</div>${tag(e)}</button>${helpBtn(e.id, e.name)}</div>`).join("")).join("") || `<p class="muted">No match. Add it under Setup → Exercises.</p>`}</div>
+    <div class="sh"><div style="display:flex;justify-content:space-between;align-items:center"><h2>${S.addFor ? "Add to routine" : "Add exercise"}</h2><button class="x iconbtn" data-act="closesheet" aria-label="Close">×</button></div></div>
+    <div class="sb">${exList("add")}</div>
   </div></div>`;
-  const inp = $("#exsearch"); inp.focus(); inp.setSelectionRange(q.length, q.length);
-  inp.oninput = () => openAdd(inp.value);
+  $("#sheet [data-exsearch]").focus();
 }
 // Swap one exercise on Today: just for today, or from now on (it moves to the top of its movement); or stop suggesting it
 // o = { i } for an exercise already on Today, or { pre, orig, rid } for one in the plan before Start
@@ -3850,6 +3878,7 @@ document.addEventListener("click", async ev => {
     case "progpage": closeHelp(); closeSheet(true); S.tab = "progress"; S.progPage = b.dataset.v; render(); window.scrollTo(0, 0); break;
     case "progback": S.progPage = S.progPage?.startsWith("lift:") ? "strength" : null; render(); window.scrollTo(0, 0); break;
     case "exview": S.exView = b.dataset.v; render(); break;
+    case "exm": { const c = b.dataset.ctx; S.exm[c] = S.exm[c] === b.dataset.m ? null : b.dataset.m; refreshExList(c); break; }
     case "weekpage": S.weekOff = Math.max(0, (S.weekOff || 0) + +b.dataset.d); S.bodySel = null; render(); window.scrollTo(0, 0); break;
     case "weekack": { const a = weekAcks(); a[b.dataset.id] = dayKey(new Date()); try { localStorage.setItem("il-week-ack", JSON.stringify(a)); } catch {} render(); toast("Quiet for the week"); break; }
     // Today's sheets and the coach's questions
@@ -4062,6 +4091,7 @@ document.addEventListener("change", ev => {
 });
 let noteTimer = null;
 document.addEventListener("input", ev => {
+  if (ev.target.dataset?.exsearch) { S.exq[ev.target.dataset.exsearch] = ev.target.value; refreshExList(ev.target.dataset.exsearch); return; }
   if (ev.target.id === "daynote") {
     const s = sessionDoc(S.day), txt = ev.target.value;
     s.note = txt;

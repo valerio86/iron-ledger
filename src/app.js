@@ -114,6 +114,42 @@ function missingFor(exId) {
   return (NEEDS[exId] || []).filter(req => !req.split("|").some(t => have.has(t))).map(req => req.split("|").map(t => EQUIP[t].toLowerCase()).join(" or "));
 }
 function canDo(exId) { return !missingFor(exId).length; }
+// Could you do it if you also owned `extra` (a list of EQUIP keys)?
+function canDoWith(exId, extra) { const h = new Set([...equip().have, ...extra]); return (NEEDS[exId] || []).every(req => req.split("|").some(t => h.has(t))); }
+/* "What would it unlock?": for each piece of gear you don't own, the exercises it alone makes possible, and those it
+   makes possible together with one other missing item. Gear that opens a movement a level behind your others ranks
+   first, then gear that opens a movement you can't train at all yet, then the most main lifts. Never-list exercises don't count. */
+function gearUnlocks(day = dayKey(new Date())) {
+  const have = equip().have, missing = Object.keys(EQUIP).filter(k => !have.includes(k));
+  const lag = new Set(strengthLevels(day).groups.filter(g => g.lag).map(g => g.k));
+  const groupOf = id => STD_GROUPS.find(g => g[2].includes(id))?.[0];
+  const locked = allEx().filter(e => !canDo(e.id) && skipOf(e.id)?.k !== "never").map(e => e.id);
+  const noWay = new Set(Object.keys(SLOT_SUBS).filter(sub => !SLOT_SUBS[sub][1].some(canDo)));   // movements you can't train at all now
+  const rank = id => lag.has(groupOf(id)) ? 0 : noWay.has(subOf(id)) ? 1 : subOf(id) ? 2 : 3;
+  return missing.map(k => {
+    const alone = locked.filter(id => canDoWith(id, [k])).sort((a, b) => rank(a) - rank(b));
+    const pairs = missing.filter(o => o !== k).map(o => [o, locked.filter(id => !alone.includes(id) && !canDoWith(id, [o]) && canDoWith(id, [k, o]))]).filter(([, ids]) => ids.length);
+    return { k, alone, pairs, lag: alone.filter(id => lag.has(groupOf(id))), moves: [...new Set(alone.map(subOf).filter(sub => noWay.has(sub)))], main: alone.filter(subOf).length };
+  }).sort((a, b) => b.lag.length - a.lag.length || b.moves.length - a.moves.length || b.main - a.main || b.alone.length - a.alone.length);
+}
+function renderUnlocks() {
+  const all = gearUnlocks(), useful = all.filter(u => u.alone.length || u.pairs.length);
+  if (!useful.length) return "";
+  const groupOf = id => STD_GROUPS.find(g => g[2].includes(id))?.[0];
+  const lagK = new Set(useful.flatMap(u => u.lag.map(groupOf)));
+  const chip = id => `<span class="pill ${lagK.has(groupOf(id)) ? "warn" : subOf(id) ? "good" : "neutral"}">${lagK.has(groupOf(id)) ? "▲ " : ""}${esc(exById(id).name)}</span>`;
+  const row = u => `<div class="row"><div class="l"><b>${EQUIP[u.k]}</b>
+      ${u.moves.length ? `<div class="small">Your first ${u.moves.map(m => MOVE_NAMES[m].toLowerCase()).join(" and ")}${u.moves.length > 1 ? "" : " exercise"}</div>` : ""}
+      ${u.alone.length ? `<div class="suggest" style="margin:4px 0 0">${u.alone.map(chip).join("")}</div>` : ""}
+      ${u.pairs.map(([o, ids]) => `<div class="small muted">With ${EQUIP[o].toLowerCase()} too: ${ids.map(id => esc(exById(id).name)).join(", ")}</div>`).join("")}</div></div>`;
+  const top = useful.slice(0, 4), rest = useful.slice(4);
+  return `<section class="block">
+      <h2>What more gear would unlock</h2>
+      <p class="small muted" style="margin:0">Exercises you can't do yet. ${lagK.size ? "▲ marks a movement a level behind your others; green" : "Green"} ones are main lifts.</p>
+      <div class="list">${top.map(row).join("")}</div>
+      ${rest.length ? fold("unlock-more", `${rest.length} more`, `<div class="list">${rest.map(row).join("")}</div>`) : ""}
+    </section>`;
+}
 // Heaviest load (lb) the gear you own allows on this exercise, or null when there's no cap
 function capLb(exId) {
   if (exById(exId).kind !== "weight") return null;
@@ -3348,6 +3384,7 @@ function renderSettings() {
       <p class="small muted" style="margin:0">Tap what you own. When you start a routine, exercises that need missing gear are swapped for the closest one you can do. At a max load, progress moves to more reps and then slower reps, instead of more weight.</p>
       <div class="mgrid">${Object.entries(EQUIP).map(([k, n]) => `<button type="button" data-act="eq" data-k="${k}" data-w="${eq.have.includes(k) ? 1 : 0}" aria-pressed="${eq.have.includes(k)}">${n}</button>`).join("")}</div>
     </section>
+    ${renderUnlocks()}
     ${LOADABLE.some(k => eq.have.includes(k)) ? (() => { const L = plateLoad(), pm = L.mode === "plates", pb = PLATE_BARS.filter(k => eq.have.includes(k));
       const maxRow = k => `<label class="eqmax" for="eqmax-${k}"><span>${EQUIP[k]}: heaviest you can load${k === "dumbbells" || k === "kettlebell" ? " (each)" : ", bar included"}</span>
         <span class="stepper" style="display:inline-flex;width:auto"><input id="eqmax-${k}" inputmode="decimal" value="${eq.max[k] ? toDisp(eq.max[k]) : ""}" placeholder="no cap" style="width:72px"><span class="u">${unit()}</span></span></label>`;

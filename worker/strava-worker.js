@@ -17,11 +17,18 @@
    ck:<sha-256 of the key>) and the key itself is never stored, so revoking a key ends that script's access without
    touching the user's sign-in. Index of a user's keys: cks:<uid>.
 
+   Error reports (src/report.js): the app, from an allowed origin and with no sign-in, sends
+     POST /errors            {msg, at, build, browser} → kept 30 days under err:<hash of msg, at and build>, with a count
+   Identical reports are merged; no account, IP or log data is stored. Only the account named in ADMIN_UID can
+     GET  /errors            → the reports, newest first ({admin: false} for anyone else)
+     POST /errors/clear      → delete them all
+
    Settings (Cloudflare dashboard → the worker → Settings → Variables and Secrets / Bindings):
      STRAVA_CLIENT_ID      text
      STRAVA_CLIENT_SECRET  secret
      FIREBASE_PROJECT_ID   text, e.g. iron-ledger-3bb13
      ALLOWED_ORIGINS       text, comma-separated, e.g. https://valerio86.github.io,http://127.0.0.1:8765
+     ADMIN_UID             text, optional: the Firebase user ID that may read error reports
      TOKENS                KV namespace binding */
 
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
@@ -39,6 +46,7 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (new URL(req.url).pathname === "/connector/push" && req.method === "POST") return connectorPush(req, env);
     if (!cors["Access-Control-Allow-Origin"]) return json({ error: "origin_not_allowed" }, 403);
+    if (new URL(req.url).pathname === "/errors" && req.method === "POST") return errorReport(req, env, json);
 
     let uid;
     try { uid = await verifyFirebase(req.headers.get("Authorization")?.replace(/^Bearer /, ""), env.FIREBASE_PROJECT_ID); }
@@ -93,6 +101,17 @@ export default {
         await env.TOKENS.delete(uid);
         return json({ ok: true });
       }
+      if (url.pathname === "/errors" && req.method === "GET") {
+        if (!env.ADMIN_UID || uid !== env.ADMIN_UID) return json({ admin: false });
+        const keys = (await env.TOKENS.list({ prefix: "err:" })).keys;
+        const errors = keys.map(k => ({ id: k.name.slice(4), ...k.metadata })).filter(e => e.msg).sort((a, b) => (b.last || "").localeCompare(a.last || ""));
+        return json({ admin: true, errors });
+      }
+      if (url.pathname === "/errors/clear" && req.method === "POST") {
+        if (!env.ADMIN_UID || uid !== env.ADMIN_UID) return json({ error: "forbidden" }, 403);
+        for (const k of (await env.TOKENS.list({ prefix: "err:" })).keys) await env.TOKENS.delete(k.name);
+        return json({ ok: true });
+      }
       if (url.pathname === "/connector/create" && req.method === "POST") {
         const { name, refreshToken, apiKey } = await req.json();
         if (!CONNECTOR_NAME.test(name || "") || name === "strava") return json({ error: "bad_name" }, 400);
@@ -125,6 +144,38 @@ export default {
     }
   },
 };
+
+/* ---------- Error reports ---------- */
+const ERR_TTL = 30 * 86400, ERR_MAX_BODY = 2000, ERR_PER_MIN = 30;
+let errWindow = { start: 0, n: 0 };
+const clip = (v, n) => typeof v === "string" ? v.slice(0, n) : "";
+// Store one report. Each distinct error is one KV entry whose metadata holds the whole record, so GET /errors needs a
+// single list call. Repeats within a minute aren't written again (KV allows one write a second per key, and the free
+// plan 1,000 writes a day), so the count is "at least". Per isolate, at most ERR_PER_MIN writes a minute.
+async function errorReport(req, env, json) {
+  try {
+    const text = await req.text();
+    if (text.length > ERR_MAX_BODY) return json({ error: "too_large" }, 413);
+    const b = JSON.parse(text || "null");
+    const r = { msg: clip(b?.msg, 200), at: clip(b?.at, 80), build: clip(b?.build, 20), browser: clip(b?.browser, 40) };
+    if (!r.msg || !/^[\w./-]+:\d+:\d+$/.test(r.at)) return json({ error: "bad_request" }, 400);
+    const now = Date.now();
+    if (now - errWindow.start > 60e3) errWindow = { start: now, n: 0 };
+    if (++errWindow.n > ERR_PER_MIN) return json({ ok: true, kept: false });
+    const key = "err:" + (await sha256(`${r.msg}|${r.at}|${r.build}`)).slice(0, 24);
+    const old = (await env.TOKENS.getWithMetadata(key)).metadata;
+    if (old && now - Date.parse(old.last) < 60e3) return json({ ok: true, kept: false });
+    const browsers = [...new Set([r.browser, ...(old?.browsers || [])].filter(Boolean))].slice(0, 4);
+    const rec = { msg: r.msg, at: r.at, build: r.build, browsers, n: (old?.n || 0) + 1, first: old?.first || new Date(now).toISOString(), last: new Date(now).toISOString() };
+    // KV metadata is capped at 1 KB (as JSON, in bytes): a message in a non-Latin script can pass that at 200 characters
+    while (new TextEncoder().encode(JSON.stringify(rec)).length > 1000 && rec.msg.length > 20) rec.msg = rec.msg.slice(0, -20) + "…";
+    await env.TOKENS.put(key, "1", { expirationTtl: ERR_TTL, metadata: rec });
+    return json({ ok: true, kept: true });
+  } catch (e) {
+    console.error("/errors", e.message);
+    return json({ error: "bad_request" }, 400);
+  }
+}
 
 /* ---------- Script keys ---------- */
 const CONNECTOR_NAME = /^[a-z0-9-]{1,24}$/, CONNECTOR_MAX = 10, DOC_MAX = 200000;

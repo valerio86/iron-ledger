@@ -2143,7 +2143,9 @@ function render() {
   $("#open-settings").setAttribute("aria-pressed", String(S.tab === "settings"));
   $("#banner").innerHTML = S.mode === "demo"
     ? `<div class="banner"><b>Example data.</b> This browser won't let the app save (private browsing?), so it shows three made-up weeks. Nothing here is saved.</div>`
-    : S.mode === "readonly" ? `<div class="banner"><b>Read-only.</b> You can look, but changes won't be saved.</div>` : "";
+    : S.mode === "readonly" ? `<div class="banner"><b>Read-only.</b> You can look, but changes won't be saved.</div>`
+    : S.errs && !(S.tab === "settings" && S.setupPage === "errors") && typeof errsNew === "function" && errsNew()
+      ? `<div class="banner"><b>${errsNew()} new error report${errsNew() === 1 ? "" : "s"}.</b> Something broke on a device using the app. <button class="linkbtn" data-act="err-open">See them</button></div>` : "";
   const v = $("#view");
   if (S.mode === "loading") { v.innerHTML = `<p class="muted">Loading your log…</p>`; return; }
   const setup = needsSetup(); $("nav.tabs").hidden = setup; $("#open-settings").hidden = setup;
@@ -3305,6 +3307,14 @@ function barChart(el, { pts, label = "sets" }) {
 }
 
 /* ---------- Setup (the gear): everything you set, in one place ---------- */
+// Theme: per device (localStorage), not synced: a phone and a laptop can reasonably differ. index.html applies it before first paint.
+function themePref() { try { const v = localStorage.getItem("il-theme"); return v === "light" || v === "dark" ? v : "system"; } catch { return "system"; } }
+function setThemePref(v) {
+  if (v !== "light" && v !== "dark") v = "system";
+  try { v === "system" ? localStorage.removeItem("il-theme") : localStorage.setItem("il-theme", v); } catch {}
+  window.applyTheme?.(v);
+  return v;
+}
 let draft = { name: "", pattern: "push", kind: "weight", muscles: {} };
 // One screen of rows, each showing its current value; tapping a row opens its editor
 function renderSettings() {
@@ -3313,6 +3323,7 @@ function renderSettings() {
   const cs = Object.values(S.custom).sort((a, b) => a.name.localeCompare(b.name));
   const z2 = S.settings.hrZ2, user = window.Sync?.state.user;
   const unitToggle = `<div class="unit-toggle" role="group" aria-label="Units">${["lb", "kg"].map(u => `<button type="button" data-act="unit" data-v="${u}" aria-pressed="${unit() === u}">${u}</button>`).join("")}</div>`;
+  const theme = themePref(), themeToggle = `<div class="unit-toggle" role="group" aria-label="Theme">${[["system", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, n]) => `<button type="button" data-act="theme" data-v="${v}" aria-pressed="${theme === v}">${n}</button>`).join("")}</div>`;
   if (!page) {
     const F = fuel(t), skipN = Object.keys(prefs().skip).length, can = allEx().filter(e => canDo(e.id)).length;
     const conn = [["strava", "Strava"], ["garmin", "Garmin"]].map(([k, n]) => `${n} ${S.conn[k].st === "ok" ? "✓" : S.conn[k].st === "loading" ? "…" : "off"}`).join(" · ");
@@ -3333,7 +3344,9 @@ function renderSettings() {
       <h2>The app</h2>
       <div class="list">
         <div class="row"><div class="l"><b>Weights in</b><div class="small muted">Only changes what you see. Your log converts either way.</div></div>${unitToggle}</div>
+        <div class="row"><div class="l"><b>Theme</b><div class="small muted">Auto follows your phone's setting. Kept on this device only.</div></div>${themeToggle}</div>
         ${row("connections", "Connections", conn)}
+        ${S.errs ? row("errors", "Error reports", S.errs.length ? `${S.errs.length} in the last 30 days${errsNew() ? ` · ${errsNew()} new` : ""}` : "None in the last 30 days") : ""}
         ${row("account", "Account and backup", user ? "Synced to your account" : "Saved on this device only")}
         ${(S.settings.tipsSeen || []).length ? `<div class="row"><div class="l"><b>Tips</b><div class="small muted">The short how-to notes shown the first time you use each screen.</div></div><button class="linkbtn" data-act="tipsreset">Show again</button></div>` : ""}
       </div>
@@ -3445,6 +3458,7 @@ function renderSettings() {
       </div>
     </section>`;
   }
+  if (page === "errors") return `${back}${renderErrors()}`;
   if (page === "connections") return `${back}
     <section class="block">
       <h2>Connections</h2>
@@ -3982,6 +3996,7 @@ document.addEventListener("click", async ev => {
     case "lvview": S.lvView = b.dataset.v; S.lvSel = null; try { localStorage.setItem("il-lv-view", S.lvView); } catch {} render(); break;
     case "lvsel": S.lvSel = S.lvSel === b.dataset.k ? null : b.dataset.k; render(); break;
     case "stdsex": S.settings = { ...S.settings, stdSex: S.settings.stdSex === b.dataset.v ? null : b.dataset.v }; render(); await saveDoc("settings/main", S.settings); break;
+    case "theme": setThemePref(b.dataset.v); render(); break;
     case "unit": if (S.settings.unit !== b.dataset.v) { S.settings = { ...S.settings, unit: b.dataset.v }; render(); await saveDoc("settings/main", S.settings); } break;
     case "openroutines": openRoutines(); break;
     case "closesheet": closeSheet(); break;

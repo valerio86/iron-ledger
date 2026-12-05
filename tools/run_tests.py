@@ -4,7 +4,8 @@ Pages: the app suite (tests/index.html), sync against a fake Firebase (tests/syn
 import functools, http.server, json, os, subprocess, sys, tempfile, threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+CHROME = os.environ.get("CHROME") or "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"   # CHROME=google-chrome on Linux (CI)
+EXTRA = ["--no-sandbox"] if sys.platform.startswith("linux") else []   # CI runners don't allow Chrome's sandbox
 TIMEOUT = 60
 PAGES = [("", "tests/index.html")] + [(f"sync {s}", f"tests/sync/index.html?s={s}") for s in ("adopt", "fresh", "del-old", "del-fail", "merge", "restore")] + [("worker", "tests/worker.html")]
 
@@ -18,7 +19,7 @@ def run(page):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=ROOT))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:   # Chrome can still be writing its profile as it exits
-        chrome = subprocess.Popen([CHROME, "--headless=new", "--disable-gpu", f"--user-data-dir={profile}", "--no-first-run",
+        chrome = subprocess.Popen([CHROME, "--headless=new", "--disable-gpu", *EXTRA, f"--user-data-dir={profile}", "--no-first-run",
                                    f"http://127.0.0.1:{server.server_port}/{page}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         finished = done.wait(TIMEOUT)
         chrome.terminate(); chrome.wait()

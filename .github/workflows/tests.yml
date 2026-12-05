@@ -1,0 +1,19 @@
+# Runs the whole test suite (tools/run_tests.py, headless Chrome) on every push and pull request.
+# GitHub emails the pusher when a run fails. It doesn't block Pages: main still goes live either way.
+name: tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run tests
+        env:
+          CHROME: google-chrome
+        run: python3 tools/run_tests.py

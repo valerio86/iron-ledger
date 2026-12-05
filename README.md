@@ -17,6 +17,8 @@ Not medical advice: stop if something hurts, and check with a doctor if you have
 
 **Garmin.** Garmin has no public API for individual apps, so Garmin data comes in through a script you run on your own computer (`connectors/garmin`). The script uses a key made in Setup (gear icon) → Connections → Connect a script. The Cloudflare worker (`worker/strava-worker.js`, `/connector/*`) holds what the key stands for, writes only that script's connector doc, and stops honouring the key as soon as it's revoked in the app. After changing the worker, paste it into the Cloudflare dashboard and deploy. It is not available to most users.
 
+**Error reports.** `src/report.js` sends crashes (scrubbed message, file and line, build date, browser family; no log data or account) to the worker's `/errors`, which merges repeats and keeps them 30 days. The account named in the worker's `ADMIN_UID` setting sees them in Setup → Error reports, plus a banner when new ones arrive. Nothing is sent from localhost.
+
 ## Development
 
 No build step. Serve the folder and open it: `python3 -m http.server 8765`, then http://127.0.0.1:8765/.
@@ -28,7 +30,7 @@ No build step. Serve the folder and open it: `python3 -m http.server 8765`, then
 - `src/store.js`: on-device store (IndexedDB) with a Firestore-like API, per-doc sync bookkeeping, `dump`/`restore` for backups
 - `src/sync.js`: optional account + sync (Firebase Auth + Firestore, loaded from gstatic). Config in `src/firebase-config.js` (public by design), rules in `firestore.rules`
 - `sw.js`: offline cache (network first). Bump `VERSION` when the SHELL list changes
-- `tests/`: browser tests for the coach's logic. Run `python3 tools/run_tests.py` (needs Google Chrome)
+- `tests/`: browser tests for the coach's logic. Run `python3 tools/run_tests.py` (needs Google Chrome). GitHub Actions runs the same on every push (`.github/workflows/tests.yml`)
 - `tools/icon-art.svg` + `tools/make_icons.sh`: the kettlebell icon; the script rebuilds every size (needs Chrome)
 
 **Sync model.** The device is the source of truth. Each change is pushed to `users/{uid}/docs/{path}` as `{p, d (JSON string), at, del, sat}`; other devices pull docs with a newer server timestamp. The newer edit wins per doc. Signing out wipes the device copy.
@@ -36,5 +38,4 @@ No build step. Serve the folder and open it: `python3 -m http.server 8765`, then
 ## Roadmap
 - What's next (to-dos, backlog, not planned): see `HANDOFF.md`.
 - Strava review, so more than one athlete can connect (`worker/strava-worker.js` runs on Cloudflare and holds the client secret and tokens).
-- Privacy-friendly error reporting.
 - Later: a native wrapper for Apple Health / Health Connect, the legitimate route to wearable data for everyone.

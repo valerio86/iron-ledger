@@ -889,6 +889,46 @@ function run() {
     ok(backupProblem({ ...goodBackup, "settings/main": null })?.includes("malformed"), "null doc");
   });
 
+  test("error report: quoted text and long numbers are blanked, property names kept", () => {
+    eq(Report.scrub(`Unexpected token 'a', "my squat note" is not valid JSON`), `Unexpected token 'a', "…" is not valid JSON`);
+    eq(Report.scrub("Cannot read properties of undefined (reading 'sets')"), "Cannot read properties of undefined (reading 'sets')");
+    eq(Report.scrub("id 1234567890 and `tpl ${x}`"), "id # and `…`");
+    eq(Report.scrub("x".repeat(500)).length, 200);
+  });
+  test("error report: only the app's own files, as a short path", () => {
+    const own = location.origin + location.pathname.replace(/[^/]*$/, "");
+    eq(Report.where(own + "app.js?v=2", 12, 3), "app.js:12:3");
+    eq(Report.where("chrome-extension://abc/inject.js", 1, 1), null);
+    eq(Report.where("https://www.gstatic.com/firebasejs/x.js", 1, 1), null);
+    eq(Report.where(`TypeError: x\n    at f (https://www.gstatic.com/fb.js:1:2)\n    at g (${own}setup.js:40:9)`), "setup.js:40:9");
+    eq(Report.where("no stack here"), null);
+  });
+  test("error report: browser family only", () => {
+    eq(Report.browser("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"), "Safari 18 · iOS");
+    eq(Report.browser("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"), "Chrome 131 · Mac");
+    eq(Report.browser("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"), "Edge 131 · Windows");
+  });
+  test("error report: other sites' errors and local copies send nothing", () => {
+    eq(Report.make("Script error.", "app.js:1:1"), null); eq(Report.make("boom", null), null);
+    const r = Report.make('bad "secret"', "app.js:5:1");
+    eq([r.msg, r.at, Object.keys(r).sort()], ['bad "…"', "app.js:5:1", ["at", "browser", "build", "msg"]]);
+    const realFetch = window.fetch; let calls = 0; window.fetch = () => { calls++; return Promise.resolve(new Response("{}")); };
+    try { Report.send(r); } finally { window.fetch = realFetch; }
+    eq(calls, 0, "sent from 127.0.0.1");
+  });
+  test("theme: per device, Auto clears the choice", () => {
+    const saved = localStorage.getItem("il-theme"), applied = [], realApply = window.applyTheme;
+    window.applyTheme = v => applied.push(v);
+    try {
+      eq(setThemePref("dark"), "dark"); eq(localStorage.getItem("il-theme"), "dark"); eq(themePref(), "dark");
+      eq(setThemePref("light"), "light"); eq(themePref(), "light");
+      eq(setThemePref("system"), "system"); eq(localStorage.getItem("il-theme"), null); eq(themePref(), "system");
+      eq(setThemePref("purple"), "system", "unknown value");
+      localStorage.setItem("il-theme", "purple"); eq(themePref(), "system", "bad stored value");
+      eq(applied, ["dark", "light", "system", "system"]);
+    } finally { window.applyTheme = realApply; saved == null ? localStorage.removeItem("il-theme") : localStorage.setItem("il-theme", saved); }
+  });
+
   const failed = results.filter(r => !r.ok);
   document.title = failed.length ? `${failed.length} FAILED` : "all passed";
   document.getElementById("view").innerHTML = `<pre>${esc(results.map(r => `${r.ok ? "ok  " : "FAIL"} ${r.name}${r.msg ? `\n     ${r.msg}` : ""}`).join("\n"))}\n\n${results.length - failed.length} of ${results.length} passed</pre>`;

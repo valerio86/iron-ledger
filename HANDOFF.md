@@ -1,62 +1,39 @@
 # Handoff
 
 The single source of truth for what's next: open to-dos, the backlog, and what's deliberately not planned.
-Remove an item once it's done (git history keeps the record). Last updated 2026-12-04.
+Remove an item once it's done (git history keeps the record). Last updated 2026-12-05.
 
 ## Next up
 
-Suggested order on 2026-12-04:
+Suggested order on 2026-12-05:
 
-1. **Switch the Garmin script to a revocable key.** Steps below. Only the user can do these (Cloudflare dashboard, Terminal).
+1. **Turn on error reports** (built 2026-12-05). Steps below. Only the user can do these (Cloudflare dashboard).
 2. **Try the 2026-12-04 changes at a real workout, on the phone:** joint care, the slow version and gentler swap on a
    joint caution, "Stiff today?" tips, rest-day mobility, the shared exercise list with its muscle filter, and
-   "What more gear would unlock". So far they've been checked in tests and desktop Chrome only.
-3. **Error reporting that respects privacy** (see Loose ends). Many changes ship each day; a broken build should show
-   up before a gym session.
-4. **Post sessions to Strava** (see Features). It needs a worker change, so it pairs well with a worker redeploy.
+   "What more gear would unlock", and the 2026-12-05 theme switch (Setup → The app → Theme). So far they've been
+   checked in tests and desktop Chrome only.
+3. **Post sessions to Strava** (see Features). Parked by the user on 2026-12-05 ("keep this for later").
 
-### Switch the Garmin script to a revocable key
+### Turn on error reports
 
-The app now issues script keys that can be revoked (Setup → Connections → Connect a script). The Garmin sync still
-runs on the old-style key, which is the app sign-in itself and can't be revoked. It keeps working until it's
-replaced, so nothing is broken in the meantime.
+The app now sends crash reports to the worker (src/report.js → POST /errors), and every push runs the tests on GitHub
+(.github/workflows/tests.yml; GitHub emails you when a run fails). Until step 1, the old worker refuses reports
+(quietly: the app doesn't notice). Between steps 1 and 3 they're kept, but nobody can read them yet.
 
 1. **Redeploy the worker.** Cloudflare dashboard → Workers → `iron-ledger-strava` → Edit code. Replace everything
-   with `worker/strava-worker.js` from this repo, then Deploy. No new settings or secrets are needed.
-   Until this is done, the key list in the app says "The worker needs updating first".
-2. **Make a new key.** In the app: Setup (gear) → Connections → Connect a script → **New key for Garmin**.
-   It's copied to the clipboard (if the browser won't copy, the key shows once with a Copy key button).
-3. **Save it over the old key**, in Terminal on the Mac:
-
-   ```sh
-   pbpaste > ~/.iron-ledger-key && chmod 600 ~/.iron-ledger-key
-   ```
-
-   Then clear the clipboard (copy any other text).
-4. **Check it:**
-
-   ```sh
-   python3 ~/Development/iron-ledger-sync/iron_ledger_push.py --check
-   ```
-
-   Expected: `Key works: it writes connectors/garmin.`
-   If it says "Old-style key works", the file wasn't replaced: repeat step 3.
-5. **Confirm the next sync.** After the next scheduled run (7:15, 10:00, 15:00 or 20:00), the key in the app
-   should show "last used" today, and `tail ~/Development/iron-ledger-sync/sync.log` should have no errors.
-   The old key's token only ever existed in that file, so once it's overwritten nothing else holds it.
-
-If something goes wrong, the old key file can't be recovered from the app, but any new key works the same way:
-revoke the broken one and make another.
+   with `worker/strava-worker.js` from this repo, then Deploy.
+2. **Find your account ID.** Firebase console → project `iron-ledger-3bb13` → Authentication → Users: copy the
+   User UID on your row.
+3. **Set it on the worker.** Cloudflare → `iron-ledger-strava` → Settings → Variables and Secrets → Add: type Text,
+   name `ADMIN_UID`, value the UID. Deploy.
+4. **Check it.** Reopen the app (signed in): Setup → The app should list **Error reports · None in the last 30 days**.
+   Other accounts never see that row.
+5. **Check the first GitHub run** after the next push: the repo's Actions tab, workflow "tests", should be green.
 
 ## Features
 
 - **Post sessions to Strava.** Send a finished lifting session out as a Weight Training activity, with the exercises
   in the description. It needs the `activity:write` scope (users reconnect once) and a new worker endpoint.
-- **Theme switch (System / Light / Dark).** A light theme already exists and follows the phone's setting. styles.css
-  also honours `data-theme="light|dark"` on `<html>`, but nothing sets it yet. To build: a three-way choice in Setup,
-  kept per device in localStorage (not synced: a phone and a laptop can reasonably differ). Apply it in a small inline
-  script in index.html before first paint, so the page doesn't flash, and update `<meta name="theme-color">` to match.
-  Then check every screen and chart in both themes, especially light mode, which has had less use.
 
 ## Simpler screens
 
@@ -77,8 +54,11 @@ exercise list with search and a muscle filter.
 
 ## Loose ends
 
+- **Garmin script key: confirm the first scheduled sync.** Switched to a revocable key on 2026-12-05 (worker
+  redeployed, new key saved, `--check` passed at 09:40). After the 10:00 run, the key in Setup → Connections should
+  show "last used" today and `tail ~/Development/iron-ledger-sync/sync.log` should have no "old-style key" note.
+
 - **Check the layout recut on a phone with real data.** So far it has only been checked in desktop Chrome with demo data.
-- **Privacy-friendly error reporting.** So a broken build shows up before a gym session (also on the README roadmap).
 - **Strava's rate limit before other people use the app.** Strava's limits are per app across all users, and new
   apps get a low quota. Devices already share the last refresh and the Zone 2 minutes through `connectors/strava`,
   so one person's phone and laptop don't double up. What grows is users × the 30-minute poll. Before launch:

@@ -70,6 +70,40 @@ try {
   [, j] = await authed("/connector/create", { name: "garmin", refreshToken: "rt", apiKey: "ak" });
   rtDead = true; [st, j] = await push(j.key, { a: 1 }); rtDead = false;
   ok(st === 401 && j.error === "key_expired" && ![...kv.keys()].some(k => k.startsWith("ck:")), "push: a dead sign-in removes the key", JSON.stringify([st, j]));
+
+  // Error reports: open to the app's origin, readable only by ADMIN_UID
+  const ekv = new Map(), EKV = { ...KV,
+    getWithMetadata: async k => ({ value: ekv.get(k)?.v ?? null, metadata: ekv.get(k)?.m ?? null }),
+    put: async (k, v, o) => { if (k.startsWith("err:")) ekv.set(k, { v, m: o?.metadata ?? null }); else kv.set(k, v); },
+    delete: async k => { ekv.delete(k); kv.delete(k); },
+    list: async ({ prefix }) => ({ keys: [...ekv.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name, metadata: ekv.get(name).m })) }) };
+  const eenv = { ...env, TOKENS: EKV, ADMIN_UID: "u1" };
+  const report = async (body, origin = "https://app") => { const t = typeof body === "string" ? body : JSON.stringify(body);
+    const r = await W.fetch({ url: "https://w/errors", method: "POST", headers: new Headers(origin ? { Origin: origin } : {}), text: async () => t }, eenv); return [r.status, await r.json()]; };
+  const good = { msg: "boom", at: "src/app.js:10:2", build: "2026-12-05 14:00", browser: "Safari 18 · iOS" };
+  [st, j] = await report(good, null); ok(st === 403, "errors: no origin refused", st);
+  [st, j] = await report(good, "https://evil"); ok(st === 403, "errors: other origin refused", st);
+  [st, j] = await report({ ...good, at: "javascript:alert(1)" }); ok(st === 400, "errors: bad location refused", st);
+  [st, j] = await report("{" + "x".repeat(3000)); ok(st === 413, "errors: oversized refused", st);
+  [st, j] = await report("{not json"); ok(st === 400, "errors: bad JSON refused", st);
+  [st, j] = await report({ ...good, msg: "m".repeat(5000).slice(0, 1500) }); ok(st === 200 && [...ekv.values()].every(e => e.m.msg.length <= 200), "errors: long message clipped", st);
+  [st, j] = await report({ ...good, msg: "日本語のエラー".repeat(40), at: "src/app.js:99:1" });
+  ok(st === 200 && [...ekv.values()].every(e => new TextEncoder().encode(JSON.stringify(e.m)).length <= 1024), "errors: record fits KV's 1 KB metadata", st);
+  ekv.clear();
+  [st, j] = await report(good); ok(st === 200 && j.kept && ekv.size === 1, "errors: kept", JSON.stringify(j));
+  [st, j] = await report({ ...good, browser: "Chrome 131 · Mac" }); ok(j.kept === false && [...ekv.values()][0].m.n === 1, "errors: a repeat within a minute isn't written again", JSON.stringify(j));
+  { const e = [...ekv.values()][0]; e.m = { ...e.m, last: new Date(Date.now() - 120e3).toISOString() }; }
+  [st, j] = await report({ ...good, browser: "Chrome 131 · Mac" }); { const m = [...ekv.values()][0].m;
+    ok(j.kept && ekv.size === 1 && m.n === 2 && m.browsers.join() === "Chrome 131 · Mac,Safari 18 · iOS", "errors: later repeats merge, with browsers", JSON.stringify(m)); }
+  [st, j] = await report({ ...good, build: "2026-12-06 09:00" }); ok(ekv.size === 2, "errors: a new build is a new entry", ekv.size);
+  const aenv = (uid) => ({ ...eenv, ADMIN_UID: uid });
+  const read = async (uid, path = "/errors", body) => { const r = await W.fetch(req("https://w" + path, await token(), body ? "POST" : "GET", body || ""), aenv(uid)); return [r.status, await r.json()]; };
+  [st, j] = await read("someone-else"); ok(st === 200 && j.admin === false && !j.errors, "errors: others can't read them", JSON.stringify(j));
+  [st, j] = await read(""); ok(j.admin === false, "errors: no ADMIN_UID, nobody reads them", JSON.stringify(j));
+  for (const e of ekv.values()) e.m = { ...e.m, last: e.m.build === "2026-12-06 09:00" ? "2026-12-06T09:00:00.000Z" : "2026-12-05T14:00:00.000Z" };
+  [st, j] = await read("u1"); ok(j.admin === true && j.errors.length === 2 && j.errors[0].build === "2026-12-06 09:00" && j.errors[1].n === 2, "errors: admin reads them, newest first", JSON.stringify(j));
+  [st, j] = await read("someone-else", "/errors/clear", "{}"); ok(st === 403 && ekv.size === 2, "errors: others can't clear them", st);
+  [st, j] = await read("u1", "/errors/clear", "{}"); ok(st === 200 && ekv.size === 0, "errors: admin clears them", st);
 } catch (e) { ok(false, "crashed", e.stack); }
 realFetch("/results", { method: "POST", body: JSON.stringify(out) });
 </script>

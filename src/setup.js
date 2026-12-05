@@ -363,8 +363,57 @@ document.addEventListener("click", async ev => {
   }
 });
 
+/* ---------- Error reports (src/report.js sends them to the worker). Only the account named in the worker's ADMIN_UID can
+   read them; everyone else gets {admin: false} and is never asked again until the next app open. ---------- */
+const ERR_EVERY = 30 * 60e3;
+async function loadErrors(force = false) {
+  if (!stravaReady() || !window.Sync?.state.user) { S.errs = null; return; }
+  if (S.errsAdmin === false || (!force && Date.now() - (S.errsAt || 0) < ERR_EVERY)) return;
+  S.errsAt = Date.now();
+  try { S.errsSeen = localStorage.getItem("il-errs-seen") || ""; } catch { S.errsSeen = ""; }
+  try {
+    const r = await stravaCall("/errors");
+    S.errsAdmin = !!r.admin; S.errs = r.admin ? r.errors : null;
+  } catch { S.errsAt = 0; return; }   // offline, or a worker without /errors yet: try again next time
+  render();
+}
+function errsNew() { return (S.errs || []).filter(e => (e.last || "") > (S.errsSeen || "")).length; }
+function markErrsSeen() {
+  const newest = (S.errs || []).reduce((m, e) => (e.last || "") > m ? e.last : m, S.errsSeen || "");
+  if (newest === S.errsSeen) return;
+  S.errsSeen = newest; try { localStorage.setItem("il-errs-seen", newest); } catch {}
+}
+function renderErrors() {
+  const list = S.errs || [], when = t => t ? new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+  const seen = S.errsSeen || "";
+  markErrsSeen();   // looking at the page counts as seeing them; the banner goes on the next redraw
+  const rows = list.map(e => `<div class="row"><div class="l" style="min-width:0">
+      <b class="mono" style="font-size:13px;overflow-wrap:anywhere">${esc(e.msg)}</b>
+      <div class="small muted">${(e.last || "") > seen ? `<span class="pill warn">New</span> ` : ""}<span class="mono">${esc(e.at)}</span> · ${e.n}× · last ${esc(when(e.last))}${e.first && e.first !== e.last ? `, first ${esc(when(e.first))}` : ""}</div>
+      <div class="small muted">${esc((e.browsers || []).join(", "))}${e.build ? ` · build ${esc(e.build)}` : ""}</div></div></div>`).join("");
+  return `<section class="block">
+      <h2>Error reports</h2>
+      <p class="small muted" style="margin:0">Crashes from every device using the app, merged and kept for 30 days. Each holds the error, where in the code, the build and the browser: no account and no log data. Only you see this page.</p>
+      ${rows ? `<div class="list">${rows}</div>` : `<p class="small muted">No errors reported in the last 30 days.</p>`}
+      <div class="actions" style="margin-top:0"><button class="btn" data-act="err-refresh">Refresh</button>${rows ? `<button class="btn" data-act="err-clear" style="color:var(--bad)">${S.errConfirm ? "Confirm clear all" : "Clear all"}</button>` : ""}</div>
+    </section>`;
+}
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest("[data-act^=err-]"); if (!b) return;
+  if (b.dataset.act === "err-open") { if (S.tab !== "settings") S.prevTab = S.tab; S.tab = "settings"; S.setupPage = "errors"; render(); window.scrollTo(0, 0); }
+  if (b.dataset.act === "err-refresh") { await loadErrors(true); toast("Up to date"); }
+  if (b.dataset.act === "err-clear") {
+    if (!S.errConfirm) { S.errConfirm = true; render(); return; }
+    S.errConfirm = false;
+    try { await stravaCall("/errors/clear", {}); S.errs = []; toast("Cleared"); } catch { toast("Couldn't clear them. Try again."); }
+    render();
+  }
+});
+window.addEventListener("il-user", () => { S.errsAdmin = undefined; loadErrors(true); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadErrors(); });
+
 /* ============================== Strava (through worker/strava-worker.js) ============================== */
-const STRAVA_CFG = { clientId: "289907", worker: "https://iron-ledger-strava.vpastro86.workers.dev" };   // both public
+const STRAVA_CFG = { clientId: "289907", worker: IL_WORKER };   // both public; IL_WORKER is in report.js
 const STRAVA_EVERY = 30 * 60e3, STRAVA_DAYS = 60;
 function stravaReady() { return !!(STRAVA_CFG.clientId && STRAVA_CFG.worker); }
 async function stravaCall(path, body) {

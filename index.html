@@ -7,6 +7,16 @@
 <meta name="description" content="A lifting log with a coach that watches your volume, recovery and joints.">
 <meta name="theme-color" content="#f3f4f2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111416" media="(prefers-color-scheme: dark)">
+<script>
+// Theme (System / Light / Dark), per device. Applied before the stylesheet so the page never flashes the other theme.
+window.applyTheme = function (v) {
+  var root = document.documentElement, metas = document.querySelectorAll('meta[name="theme-color"]');
+  if (v === "light" || v === "dark") root.setAttribute("data-theme", v); else { root.removeAttribute("data-theme"); v = "system"; }
+  metas.forEach(function (m) { var light = m.media.indexOf("light") >= 0; m.content = v === "system" ? (light ? "#f3f4f2" : "#111416") : v === "light" ? "#f3f4f2" : "#111416"; });
+  return v;
+};
+try { applyTheme(localStorage.getItem("il-theme")); } catch (e) {}
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Iron Ledger">
@@ -39,6 +49,7 @@ body { margin: 0; padding-top: env(safe-area-inset-top, 0px); }
 <div id="sheet"></div>
 <div id="help"></div>
 <div id="toast" class="toast" hidden></div>
+<script src="src/report.js"></script>
 <script src="src/store.js"></script>
 <script src="src/app.js"></script>
 <script src="src/setup.js"></script>

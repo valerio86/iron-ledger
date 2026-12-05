@@ -2373,7 +2373,7 @@ function renderWeekMap(end) {
   const inDl = dl < 1;
   const fmt = v => v.toFixed(v % 1 ? 1 : 0), st = m => weekState(m, sp[m], dl), n = m => MUSCLES[m].n.toLowerCase();
   const range = m => { const M = MUSCLES[m]; return dl < 1 ? `deload target up to ${fmt(M.hi * dl)}` : M.lo ? `${M.lo}–${M.hi}` : `up to ${M.hi}`; };
-  const ms = Object.keys(MUSCLES), lo = ms.filter(m => st(m) === "lo"), hi = ms.filter(m => st(m) === "hi"), tgt = ms.filter(m => MUSCLES[m].lo > 0);
+  const ms = Object.keys(MUSCLES), lo = ms.filter(m => st(m) === "lo"), hi = ms.filter(m => st(m) === "hi"), tgt = ms.filter(m => MUSCLES[m].lo > 0 || st(m) !== "none"); // muscles without a minimum join the count once trained, so the number matches the green on the map
   const said = `Sets per muscle against the weekly range. ${lo.length ? `Below range: ${lo.map(n).join(", ")}. ` : ""}${hi.length ? `Over: ${hi.map(n).join(", ")}. ` : ""}${!lo.length && !hi.length ? "Every muscle is in range." : ""}`;
   let detail = "Tap a muscle or joint for its numbers.";
   if (sel?.startsWith("m:") && MUSCLES[sel.slice(2)]) { const m = sel.slice(2); detail = `<b>${MUSCLES[m].n}</b>: ${fmt(sp[m])} sets, ${range(m)}. ${inDl && st(m) === "hi" ? "Heavy for a deload" : WEEK_ST[st(m)]}.`; }

@@ -134,6 +134,11 @@ function run() {
     ok(green.includes(MUSCLES.lats.n), "lats"); ok(!green.includes(MUSCLES.quads.n), "quads");
   }));
 
+  test("in range: the week map's count matches its green muscles, no-minimum ones included", () => scene({ sessions: session(ago(1), entry("wrist_curl", 20, 12, "solid", 3)) }, () => {
+    const b = document.createElement("div"); b.innerHTML = renderWeekMap(today);
+    const v = b.querySelector(".wkverdict b").textContent;
+    eq(v, `1 of ${Object.keys(MUSCLES).filter(m => MUSCLES[m].lo > 0).length + 1}`, "forearms count once trained");
+  }));
   test("review: counts lifts, cardio and range against targets", () => scene({
     settings: { unit: "lb", week: { lifts: 3, cardio: 3, cardioMin: 100 } },
     sessions: { ...session(ago(1), entry("bb_row", 50, 8, "solid", 12)), ...session(ago(3), entry("deadlift", 50, 5)), ...session(ago(8), entry("deadlift", 40, 5)) },

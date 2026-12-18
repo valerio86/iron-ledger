@@ -3,19 +3,21 @@
    Loaded after app.js (its boot() awaits IndexedDB, so this file runs before the first real render). */
 
 /* ============================== Manual log: body/<day> { weightLb?, cardio: [{ id, sport, mins, effort, re? }], tape? } ==============================
-   re: imported Strava relative effort. tape: { waist, neck, arm, chest, thigh, hips? } in inches, any of them blank. */
+   re: imported Strava relative effort. tape: { waist, neck, arm, chest, thigh, hips? } in inches, any of them blank.
+   tests: { calfL, calfR (reps), flex, ext, sideL, sideR (seconds) }, any of them blank (TESTS in app.js). */
 const CARDIO_TYPES = { Run: "Run", Ride: "Bike", Rowing: "Row", Swim: "Swim", Hike: "Hike", Elliptical: "Elliptical", StairStepper: "Stairs", NordicSki: "Ski", Walk: "Walk" };
 const LOW_IMPACT = ["Ride", "Rowing", "Swim", "Elliptical"];
 // Relative-effort points per minute, roughly what Strava gives for each effort (30 min easy ≈ 25)
 const CARDIO_EFFORT = { easy: { label: "Easy", re: .85 }, moderate: { label: "Moderate", re: 1.4 }, hard: { label: "Hard", re: 2.2 } };
 
-S.body = {}; S.extCardio = []; S.extHealth = {}; S.tape = {};
+S.body = {}; S.extCardio = []; S.extHealth = {}; S.tape = {}; S.tests = {};
 // S.cardio / S.health are what the coach reads: connector data plus what you logged by hand
 function rebuildDerived() {
   const manual = [];
-  const health = structuredClone(S.extHealth), tape = {};
+  const health = structuredClone(S.extHealth), tape = {}, tests = {};
   for (const [day, b] of Object.entries(S.body)) {
     if (b.tape && Object.keys(b.tape).length) tape[day] = b.tape;
+    if (b.tests && Object.keys(b.tests).length) tests[day] = b.tests;
     if (b.weightLb) health[day] = { ...(health[day] || {}), weightLb: b.weightLb };
     (b.cardio || []).forEach((c, i) => manual.push({ id: c.id, name: CARDIO_TYPES[c.sport] || c.sport, sport: c.sport, day,
       t: parseDay(day).getTime() + (6 + i) * 36e5, mins: c.mins, km: 0, re: c.re ?? Math.round(c.mins * (CARDIO_EFFORT[c.effort]?.re || 1)), muscles: CARDIO[c.sport] || {}, manual: true }));
@@ -23,12 +25,13 @@ function rebuildDerived() {
   // Strava-imported manual entries ("strava-<id>") give way once the live Strava feed has the same activity
   const live = new Set(S.extCardio.map(a => "strava-" + a.id));
   S.cardio = [...S.extCardio, ...manual.filter(a => !live.has(a.id))];
-  S.health = health; S.tape = tape;
+  S.health = health; S.tape = tape; S.tests = tests;
 }
 function bodyDoc(day) { return S.body[day] || { cardio: [] }; }
 async function saveBody(day, b) {
   if (b.tape && !Object.keys(b.tape).length) { b = { ...b }; delete b.tape; }
-  const empty = !b.weightLb && !(b.cardio || []).length && !b.tape;
+  if (b.tests && !Object.keys(b.tests).length) { b = { ...b }; delete b.tests; }
+  const empty = !b.weightLb && !(b.cardio || []).length && !b.tape && !b.tests;
   if (empty) delete S.body[day]; else S.body[day] = b;
   rebuildDerived(); render();
   await saveDoc("body/" + day, empty ? null : b);
@@ -83,11 +86,28 @@ function openTape() {
   setTimeout(() => $("#tp-waist")?.focus(), 50);
 }
 
+// Tests: the calf raise test and McGill's four core holds. Any can be left blank; the last result of each counts.
+function openTests() {
+  const day = S.day, b = bodyDoc(day), cur = b.tests || {}, prev = lastTests(addDays(day, -1));
+  const field = k => { const T = TESTS[k];
+    return `<label class="eqmax" for="ts-${k}" style="align-items:flex-start"><span><b>${T.n}</b>${T.how ? `<span class="small muted" style="display:block">${T.how}</span>` : ""}</span>
+      <span class="stepper" style="display:inline-flex;width:auto;flex:none"><input id="ts-${k}" inputmode="numeric" value="${cur[k] ?? ""}" placeholder="${prev[k]?.v ?? ""}" style="width:64px"><span class="u">${T.u}</span></span></label>`; };
+  const group = (title, how, keys) => `<div class="label">${title}</div><p class="small muted" style="margin:0">${how}</p>${keys.map(field).join("")}`;
+  $("#sheet").innerHTML = `<div class="sheet-bg" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Tests">
+    <div class="sh"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Tests · ${day === dayKey(new Date()) ? "today" : fmtDay(day)}</h2><button class="x iconbtn" data-act="closesheet" aria-label="Close">×</button></div></div>
+    <div class="sb" style="display:grid;gap:12px;padding-top:12px">
+      <p class="small muted" style="margin:0">Fill in whichever you did; leave the rest blank. Test when fresh, not after a workout, and every couple of months at most.${Object.keys(prev).length ? " Grey numbers are your last results." : ""}</p>
+      ${group("Calf raise test", TEST_HOW.calf, ["calfL", "calfR"])}
+      ${group("Core endurance (McGill)", TEST_HOW.core, ["flex", "ext", "sideL", "sideR"])}
+      <div class="actions" style="margin-top:0"><button class="btn primary" data-act="tests-save">Save</button>${b.tests ? `<button class="btn ghost" data-act="tests-del">Remove</button>` : ""}</div>
+    </div></div></div>`;
+}
+
 /* ============================== Starter routines ============================== */
 // Each slot lists exercises best-first; the first one your equipment allows is used.
 const SLOTS = {
   squat: ["squat", "front_squat", "goblet", "split_squat"],
-  single: ["split_squat", "lunge"],
+  single: ["split_squat", "lunge", "step_up"],
   hinge: ["rdl", "deadlift", "hip_thrust", "sl_rdl", "glute_bridge"],
   hpush: ["bench", "db_bench", "floor_press", "pushup"],
   vpush: ["ohp", "db_ohp", "pike_pushup"],
@@ -98,7 +118,7 @@ const SLOTS = {
   biceps: ["db_curl", "bb_curl", "hammer"],
   triceps: ["tri_oh", "skull", "pushdown", "dip"],
   side: ["lateral"],
-  calves: ["calf"],
+  calves: ["calf", "bk_calf"],
   core: ["plank", "leg_raise", "ab_wheel", "crunch"],
 };
 const TEMPLATES = {
@@ -226,6 +246,15 @@ document.addEventListener("click", async ev => {
       if (old.hips && !t.hips && !tapeFields().some(([k]) => k === "hips")) t.hips = old.hips;   // hips aren't shown for men's standards: keep any already logged
       if (!Object.keys(t).length) { toast("Enter at least one measurement"); return; }
       await saveBody(S.day, { ...bodyDoc(S.day), tape: t }); closeSheet(); toast("Measurements saved"); break; }
+    case "tests-open": openTests(); break;
+    case "tests-save": { const t = {};
+      for (const k of Object.keys(TESTS)) { const raw = $("#ts-" + k)?.value.trim(); if (!raw) continue;
+        const v = Math.round(parseFloat(raw.replace(",", ".")));
+        if (!(v >= 0 && v <= TESTS[k].max)) { toast(`Check the ${TESTS[k].n.toLowerCase()} number`); $("#ts-" + k)?.focus(); return; }
+        t[k] = v; }
+      if (!Object.keys(t).length) { toast("Enter at least one result"); return; }
+      await saveBody(S.day, { ...bodyDoc(S.day), tests: t }); closeSheet(); toast("Test results saved"); break; }
+    case "tests-del": { const bd = { ...bodyDoc(S.day) }; delete bd.tests; await saveBody(S.day, bd); closeSheet(); break; }
     case "tape-del": { const bd = { ...bodyDoc(S.day) }; delete bd.tape; await saveBody(S.day, bd); closeSheet(); break; }
   }
 });

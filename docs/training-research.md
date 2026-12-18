@@ -84,6 +84,28 @@ Confidence: **strong** = several meta-analyses agree; **moderate** = one good me
   - Licensing: Strength Level's tables are their product. Embedding them in a *public* app needs permission, or a fitted approximation (ratio × bodyweight curves) built from public sources.
   - No rack: squat and bench standards don't apply directly. The app needs the dumbbell and variant standards.
 
+**Calves, core and grip (added 2026-12-18).** 1RM ratios don't work here: calf-raise loads depend on range of motion
+and machine, and planks or crunches measure endurance. So the app keeps these as *tests and milestones*, apart from the
+levels, and never lets them flag a muscle as behind or change the plan.
+
+- **Calf raise test** (single-leg heel-rise endurance). Sleeswijk Visser et al. 2025 (Braz J Phys Ther 29:101188),
+  500 healthy adults aged 18–81 (read from the full text): 10° incline board, barefoot, knee straight, fingertip support,
+  metronome at 60 bpm (30 reps a minute), stop when the pace, height, knee or balance can't be kept.
+  - Median reps per leg: 25 (dominant) and 24 (non-dominant); men 26/26, women 24/23. The 2.5th percentiles were 13–14
+    for men and 11–13 for women.
+  - Quantile model: median ≈ 41.2 − 0.61 × BMI − 2.7 (female) + an activity term (−2.6 at level 3, +0.43 at level 5;
+    the sample's median was 5). Age had no effect. The app uses level 5.
+  - No average difference between legs. "Within 10%" is a rehab convention, not from this study.
+  - Hébert-Losier et al. 2024 (The Foot 60:102112): the starting foot position changes the count, so compare like with like.
+- **McGill torso endurance** (McGill et al. 1999, Arch Phys Med Rehabil; protocol and criteria from ACE's 2020 sheet):
+  flexor hold at 50–60°, Biering-Sørensen extensor hold, side bridge each side. The criteria are ratios: flexion:extension
+  under 1.0, right:left side bridge 0.95–1.05, side bridge:extension under 0.75. The PubMed abstract adds that in men
+  the side bridge was about 65% of extension time, in women about 39%. Absolute means weren't verified (the full paper
+  wasn't reachable), so the app judges only the ratios.
+- **Farmer's carry:** no population norms worth the name. Coaching rules of thumb (Dan John and others): ½ bodyweight
+  per hand is solid, 1× bodyweight per hand advanced. The app shows ¼ / ½ / ¾ / 1× for holds of 30 s or more.
+- **Ab wheel and hanging leg raise:** progressions, not norms. Ticked by hand.
+
 ## 7. Age
 
 - **Strength:** relative strength peaks at about 18–35 and is fairly flat across that range (van den Hoek 2024). After 40 it declines, slowly at first and faster after 60. Powerlifting adjusts for this with age coefficients:
@@ -148,4 +170,8 @@ Written 2026-12-04 from what I know of this literature; the citations below shou
 - Beyer R. et al. (2015). Heavy slow resistance versus eccentric training as treatment for Achilles tendinopathy. *Am J Sports Med* 43(7):1704–1711.
 - Silbernagel K. G. et al. (2007). Continued sports activity, using a pain-monitoring model, during rehabilitation in patients with Achilles tendinopathy. *Am J Sports Med* 35(6):897–906.
 - Rio E. et al. (2015). Isometric exercise induces analgesia and reduces inhibition in patellar tendinopathy. *Br J Sports Med* 49(19):1277–1283.
+- Sleeswijk Visser T. S. O. et al. (2025). Normative values for calf muscle strength-endurance in the general population assessed with the Calf Raise Application. *Braz J Phys Ther* 29:101188. doi:10.1016/j.bjpt.2025.101188.
+- Hébert-Losier K. et al. (2024). A randomised crossover trial on the effects of foot starting position on calf raise test outcomes. *The Foot* 60:102112. doi:10.1016/j.foot.2024.102112.
+- McGill S. M., Childs A., Liebenson C. (1999). Endurance times for low back stabilization exercises: clinical targets for testing and training from a normal database. *Arch Phys Med Rehabil* 80(8):941–944.
+- American Council on Exercise (2020). McGill's torso muscular endurance test battery protocol.
 - Holden S. et al. (2020). Isometric exercise and pain in patellar tendinopathy: a randomized crossover trial. *J Sci Med Sport* 23(3):208–214.

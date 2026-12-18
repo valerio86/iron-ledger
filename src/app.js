@@ -71,6 +71,14 @@ const BUILTIN = [
   ["pike_pushup", "Pike push-up", "push", "bodyweight", { frontDelt: 1, sideDelt: .5, triceps: .5 }, 0],
   ["glute_bridge", "Glute bridge", "hinge", "bodyweight", { glutes: 1, hamstrings: .25 }, 0],
   ["sl_rdl", "Single-leg Romanian deadlift", "hinge", "bodyweight", { hamstrings: 1, glutes: 1, lowerBack: .25 }, 0],
+  ["step_up", "Step-up", "squat", "weight", { quads: 1, glutes: 1, adductors: .25 }, 5],
+  ["bk_calf", "Bent-knee calf raise", "squat", "weight", { calves: 1 }, 5],
+  ["nordic", "Nordic curl", "hinge", "bodyweight", { hamstrings: 1 }, 0],
+  ["w_crunch", "Weighted crunch", "core", "weight", { abs: 1 }, 2.5],
+  ["dead_bug", "Dead bug", "core", "bodyweight", { abs: 1, obliques: .25 }, 0],
+  // Carries are timed holds with a load (LOADED_HOLD): the farmer's carry is logged per hand
+  ["farmer", "Farmer's carry", "core", "time", { forearms: 1, traps: .75, obliques: .5, abs: .25 }, 5],
+  ["suitcase", "Suitcase carry", "core", "time", { obliques: 1, forearms: .75, traps: .5, abs: .25 }, 5],
   // Joint care: small, slow exercises for the tendons and joints the main lifts load (CARE)
   ["ext_rot", "External rotation", "care", "weight", { rearDelt: .5 }, 2.5],
   ["wrist_curl", "Wrist curl", "care", "weight", { forearms: 1 }, 2.5],
@@ -79,6 +87,7 @@ const BUILTIN = [
   ["sl_calf", "Single-leg calf raise", "care", "bodyweight", { calves: 1 }, 0],
   ["copenhagen", "Copenhagen plank", "care", "time", { adductors: 1, obliques: .5 }, 0],
   ["bird_dog", "Bird dog", "care", "bodyweight", { lowerBack: .5, glutes: .25, abs: .25 }, 0],
+  ["tib_raise", "Tibialis raise", "care", "bodyweight", {}, 0],   // the shin muscle isn't on the muscle map
 ].map(([id, name, pattern, kind, muscles, inc]) => ({ id, name, pattern, kind, muscles, inc, builtin: true }));
 // Cardio from Strava: muscles loaded per sport. Relative Effort / 10 ≈ hard-set equivalents of fatigue (not counted as lifting volume).
 const CARDIO = {
@@ -105,6 +114,7 @@ const NEEDS = { bench: ["barbell", "bench", "rack"], db_bench: ["dumbbells", "be
   bb_curl: ["ezbar|barbell"], db_curl: ["dumbbells"], hammer: ["dumbbells"], squat: ["barbell", "rack"], front_squat: ["barbell"],
   goblet: ["dumbbells|kettlebell|plates"], deadlift: ["barbell"], rdl: ["barbell"], hip_thrust: ["barbell|dumbbells", "bench"], kb_swing: ["kettlebell"],
   leg_curl: ["legCurl"], back_ext: ["backExt"], leg_raise: ["pullupBar"], pallof: ["bands|cable"], ab_wheel: ["abWheel"], floor_press: ["barbell"],
+  step_up: ["bench"], bk_calf: ["dumbbells|kettlebell|plates|barbell"], w_crunch: ["dumbbells|plates|kettlebell|cable|bands"], farmer: ["dumbbells|kettlebell"], suitcase: ["dumbbells|kettlebell"],
   ext_rot: ["dumbbells|bands|cable"], wrist_curl: ["dumbbells|barbell|ezbar"], rev_wrist: ["dumbbells|barbell|ezbar"] };
 // Harder variation to move to once a capped load gets easy
 const VARIANT = { deadlift: "sl_rdl", rdl: "sl_rdl", front_squat: "split_squat", goblet: "split_squat" };
@@ -587,20 +597,68 @@ const GUIDE = {
     c: ["Pelvis stays level: imagine a glass of water on your lower back.", "Push the heel back rather than lifting the leg high."],
     m: ["Arching the lower back to lift the leg higher.", "Rushing. Slow and steady is the exercise."],
   },
+  step_up: {
+    s: ["A bench or sturdy box about knee height. A dumbbell in each hand, or none to start.", "Whole foot on the box, knee over the foot."],
+    r: ["Drive through the top foot to stand up on the box; the back foot only follows.", "Step down slowly with the same back foot. Do all reps on one leg, then switch."],
+    c: ["Lean the chest slightly forward over the front foot.", "Stand fully tall at the top."],
+    m: ["Pushing off the floor with the back leg.", "The front knee caving in."],
+  },
+  bk_calf: {
+    s: ["Sit with the balls of your feet on a plate or step, heels hanging off, knees bent to about 90°.", "Rest a dumbbell, kettlebell or loaded bar across your knees (a towel helps)."],
+    r: ["Lower your heels as far as they'll go and pause in the stretch.", "Push up as high as you can, pause, and lower slowly."],
+    c: ["With the knee bent, the deeper calf muscle (soleus) does most of the work. It's the one running leans on.", "Full range beats more weight."],
+    m: ["Bouncing out of the bottom.", "Short reps that skip the stretch."],
+  },
+  nordic: {
+    s: ["Kneel on a pad with your heels anchored: under a loaded bar, a sofa or a partner's hands.", "Body straight from knees to head, hands ready in front of your chest."],
+    r: ["Lean forward from the knees as slowly as you can, keeping your hips straight.", "When you can't hold it any more, catch yourself with your hands and push back up. The lowering is the exercise."],
+    c: ["Hips stay extended: a straight line from knees to shoulders.", "Start with 2–3 sets of 3–5. The soreness the first few times is big."],
+    m: ["Bending at the hips to make it easier.", "Doing a lot the first time. Hamstrings get very sore from this."],
+  },
+  w_crunch: {
+    s: ["Lie on your back, knees bent, a plate or dumbbell held on your chest. Or kneel facing a cable or band anchored high, rope by your head."],
+    r: ["Curl your ribs toward your hips until your shoulders are well off the floor (kneeling: elbows toward your knees).", "Pause, then return slowly."],
+    c: ["Round the spine; it's a curl, not a hip bend.", "Exhale hard as you curl up."],
+    m: ["Pulling with the arms or the neck.", "Going heavy enough that the hips have to swing."],
+  },
+  dead_bug: {
+    s: ["Lie on your back, arms straight up over your shoulders, hips and knees bent to 90°.", "Press your lower back gently into the floor."],
+    r: ["Slowly reach one arm overhead and straighten the opposite leg out, just above the floor.", "Bring them back and switch sides. Each side is one rep."],
+    c: ["The lower back stays down the whole time. That's the exercise.", "Breathe out as you reach."],
+    m: ["The back arching off the floor as the leg goes out. Shorten the reach.", "Rushing."],
+  },
+  farmer: {
+    s: ["A heavy dumbbell or kettlebell in each hand, arms by your sides.", "Stand tall, shoulders down and back."],
+    r: ["Walk with short, quick steps for the set time, or up and back over a set distance.", "Set the weights down under control."],
+    c: ["Ribs down, eyes forward, no leaning.", "Grip hard: the hands usually give out first."],
+    m: ["Shrugging the shoulders up.", "Leaning back or letting the weights swing."],
+  },
+  suitcase: {
+    s: ["A heavy dumbbell or kettlebell in one hand only, like a suitcase.", "Stand tall, shoulders level."],
+    r: ["Walk for the set time without leaning toward or away from the weight.", "Switch hands and repeat. Each side is its own set."],
+    c: ["The side without the weight works to keep you upright.", "Shoulders level, hips level."],
+    m: ["Leaning away from the weight to balance it.", "Letting the loaded shoulder drop."],
+  },
+  tib_raise: {
+    s: ["Lean your back against a wall, feet a foot or two in front of you, legs straight.", "The further your feet are from the wall, the harder it is."],
+    r: ["Lift your toes and the front of your feet as high as you can, keeping your heels down.", "Lower slowly. 15–25 reps."],
+    c: ["Only the ankles move.", "Slow, with a squeeze at the top. The burn is in the shins."],
+    m: ["Rocking the body off the wall to help.", "Short, fast reps."],
+  },
 };
 const GUIDE_ALWAYS = "Stop if you feel sharp or joint pain. Muscle burn is fine; pinching or stabbing isn't. When form slips, the set is over.";
 
 /* ============================== Joints, day notes, exercise advice ============================== */
 // How much each exercise loads each joint (0–1). Unlisted = ~0.
 const JOINT = {
-  knee: { wall_sit: .25, sl_rdl: .2, squat: 1, front_squat: 1, goblet: .8, split_squat: 1, lunge: 1, leg_curl: .4, deadlift: .4, kb_swing: .3, rdl: .2, hip_thrust: .2, calf: .1 },
-  lowerBack: { bird_dog: .1, sl_rdl: .4, glute_bridge: .2, deadlift: 1, rdl: .9, bb_row: .8, back_ext: .8, squat: .7, kb_swing: .7, ab_wheel: .6, front_squat: .5, situp: .5, twist: .5, ohp: .4, goblet: .3, leg_raise: .3, hip_thrust: .3, lunge: .3, split_squat: .3, db_row: .3, shrug: .2 },
+  knee: { step_up: .6, nordic: .4, wall_sit: .25, sl_rdl: .2, squat: 1, front_squat: 1, goblet: .8, split_squat: 1, lunge: 1, leg_curl: .4, deadlift: .4, kb_swing: .3, rdl: .2, hip_thrust: .2, calf: .1 },
+  lowerBack: { farmer: .3, suitcase: .3, bird_dog: .1, sl_rdl: .4, glute_bridge: .2, deadlift: 1, rdl: .9, bb_row: .8, back_ext: .8, squat: .7, kb_swing: .7, ab_wheel: .6, front_squat: .5, situp: .5, twist: .5, ohp: .4, goblet: .3, leg_raise: .3, hip_thrust: .3, lunge: .3, split_squat: .3, db_row: .3, shrug: .2 },
   shoulder: { ext_rot: .2, pike_pushup: .8, floor_press: .5, ohp: 1, db_ohp: 1, dip: 1, bench: .8, incline_db: .8, db_fly: .8, db_bench: .7, lateral: .6, pullup: .6, tri_oh: .6, chinup: .5, pulldown: .5, pushup: .5, ab_wheel: .5, side_plank: .4, skull: .3, bb_row: .3, db_row: .3, inv_row: .3, rev_fly: .3, squat: .3, front_squat: .3, face_pull: .2, plank: .2 },
   elbow: { wrist_curl: .2, rev_wrist: .2, floor_press: .4, pike_pushup: .3, skull: 1, tri_oh: .9, bb_curl: .7, dip: .7, pushdown: .6, db_curl: .6, chinup: .6, hammer: .5, pullup: .5, bench: .4, pushup: .4, pulldown: .4, ohp: .3 },
-  wrist: { wrist_curl: .3, rev_wrist: .3, pike_pushup: .6, floor_press: .4, front_squat: .9, pushup: .7, bb_curl: .6, bench: .5, dip: .4, skull: .4, ohp: .4, db_bench: .3, plank: .3, side_plank: .3 },
-  hip: { copenhagen: .3, sl_rdl: .5, glute_bridge: .3, lunge: .8, split_squat: .8, squat: .6, kb_swing: .6, front_squat: .5, hip_thrust: .5, deadlift: .5, rdl: .5, leg_raise: .5, situp: .4 },
-  ankle: { sl_calf: .5, sl_rdl: .3, calf: .8, lunge: .6, split_squat: .5, squat: .4, goblet: .4, front_squat: .4 },
-  neck: { shrug: .6, situp: .6, crunch: .5 },
+  wrist: { farmer: .2, suitcase: .2, wrist_curl: .3, rev_wrist: .3, pike_pushup: .6, floor_press: .4, front_squat: .9, pushup: .7, bb_curl: .6, bench: .5, dip: .4, skull: .4, ohp: .4, db_bench: .3, plank: .3, side_plank: .3 },
+  hip: { step_up: .4, copenhagen: .3, sl_rdl: .5, glute_bridge: .3, lunge: .8, split_squat: .8, squat: .6, kb_swing: .6, front_squat: .5, hip_thrust: .5, deadlift: .5, rdl: .5, leg_raise: .5, situp: .4 },
+  ankle: { tib_raise: .2, bk_calf: .6, step_up: .2, sl_calf: .5, sl_rdl: .3, calf: .8, lunge: .6, split_squat: .5, squat: .4, goblet: .4, front_squat: .4 },
+  neck: { shrug: .6, situp: .6, crunch: .5, w_crunch: .5 },
 };
 const JOINT_CARDIO = {
   Run: { knee: .8, ankle: .8, hip: .6 }, TrailRun: { knee: .9, ankle: 1, hip: .6 }, VirtualRun: { knee: .8, ankle: .8, hip: .6 },
@@ -708,7 +766,7 @@ function exerciseAdvice(exId, day, ctx) {
    not weeks, and respond to heavy, slow work rather than stretching (SOURCES.tendon). Which joint: one you noted
    (mild or moderate; sharp pain or swelling gets rest instead), then one running hot this week, then whichever today's
    session loads, longest without care first. settings.jointCare false turns it off. */
-const CARE = { elbow: ["rev_wrist", "wrist_curl"], shoulder: ["ext_rot", "face_pull"], knee: ["wall_sit"], ankle: ["sl_calf"], wrist: ["wrist_curl", "rev_wrist"], hip: ["copenhagen"], lowerBack: ["bird_dog"] };
+const CARE = { elbow: ["rev_wrist", "wrist_curl"], shoulder: ["ext_rot", "face_pull"], knee: ["wall_sit"], ankle: ["sl_calf", "tib_raise"], wrist: ["wrist_curl", "rev_wrist"], hip: ["copenhagen"], lowerBack: ["bird_dog"] };
 const CARE_NUMBERS = { weight: { sets: 2, r: 15, rHi: 20 }, bodyweight: { sets: 2, r: 10, rHi: 15 }, time: { sets: 2, r: 30, rHi: 45 } };
 const CARE_TEMPO = "Slow, about 3 seconds each way, light enough to stay pain-free.";
 function careOn() { return S.settings.jointCare !== false; }
@@ -965,7 +1023,11 @@ function bestSet(exId) {
   return best;
 }
 // Lifts logged per dumbbell with one in each hand: the load is shown per hand, and is double that against bodyweight
-const PER_HAND = new Set(["db_bench", "incline_db", "db_fly", "db_ohp", "db_curl", "hammer", "lateral", "rev_fly", "split_squat", "lunge"]);
+const PER_HAND = new Set(["db_bench", "incline_db", "db_fly", "db_ohp", "db_curl", "hammer", "lateral", "rev_fly", "split_squat", "lunge", "step_up", "farmer"]);
+// Timed exercises that take a load: the set row asks for the weight as well as the seconds
+const LOADED_HOLD = new Set(["farmer", "suitcase"]);
+// Exercises whose usual accessory numbers would be wrong: Nordic curls are slow lowerings, a few at a time
+const REP_OVERRIDE = { nordic: { r: 3, rHi: 6 } };
 function bodyweightRatio(exId, lb, bw) { return (PER_HAND.has(exId) ? lb * 2 : lb) / bw; }
 /* Strength levels: where a lift sits against rough population standards, for your bodyweight and the standards you chose (settings.stdSex m|f).
    Anchor lifts carry 1RM ÷ bodyweight bands (beginner … elite) for a 165 lb man / 135 lb woman, scaled to your bodyweight by bw^⅔:
@@ -1064,6 +1126,76 @@ function muscleLevels(day) {
   const median = scored.length ? scored[Math.floor((scored.length - 1) / 2)] : null;
   for (const r of rows) r.lag = scored.length >= 4 && r.best && !r.best.capped && r.best.score <= median - 1;
   return { rows, median };
+}
+
+/* ---------- Tests and milestones ----------
+   For muscles the strength levels don't cover (calves, abs, obliques, lower back, grip). Kept apart from the levels on
+   purpose: these are endurance tests and skill steps, not 1-rep-max ratios, so they never flag a muscle as "behind" or
+   change the plan. body/<day>.tests holds test results; settings.milestones { [exId]: { s, day } } the ladder steps reached. */
+const TESTS = {
+  calfL: { n: "Left leg", u: "reps", max: 150 }, calfR: { n: "Right leg", u: "reps", max: 150 },
+  flex: { n: "Front hold", u: "s", max: 900, how: "Sit, knees and hips bent to 90°, arms crossed. Lean back to about 55° against a wedge or box, then move it away and hold. Ends when the back rounds or touches." },
+  ext: { n: "Back hold", u: "s", max: 900, how: "Hips at the edge of a bench or bed, legs held down by a strap or a helper. Body straight out and level, arms crossed. Ends when you drop below level." },
+  sideL: { n: "Side plank, left side down", u: "s", max: 900, how: "On the forearm, legs straight, feet stacked. Ends when the hips drop or shift." },
+  sideR: { n: "Side plank, right side down", u: "s", max: 900 },
+};
+const TEST_HOW = {
+  calf: "Barefoot on one leg, knee straight, fingertips on a wall for balance only. Up and down once every 2 seconds (a metronome at 60: up on one beat, down on the next), as high as you can. Stop when you lose the pace, the height or the straight knee. The norms used a 10° wedge under the foot; on a flat floor expect a few fewer. Test both legs the same day.",
+  core: "Hold each until the position breaks, with a few minutes' rest between. Only how they compare is judged.",
+};
+// Latest result of each test on or before `day`: { [k]: { v, day } }
+function lastTests(day) {
+  const out = {};
+  for (const d of Object.keys(S.tests || {}).filter(d => d <= day).sort()) for (const [k, v] of Object.entries(S.tests[d])) if (v != null) out[k] = { v, day: d };
+  return out;
+}
+/* Calf raise test (single-leg heel-rise endurance), Sleeswijk Visser et al. 2025: 500 healthy adults, median 26 reps per leg
+   for men and 23–24 for women. Their model: median ≈ 41.2 − 0.61 × BMI − 2.7 (women) + an activity term (+0.43 at
+   activity level 5, the sample's median, which we assume). The bottom 2.5% sat below about 13 (men) and 11 (women). */
+const CALF_LOW = { m: 13, f: 11, x: 12 };
+function calfNorm(day) {
+  const sex = S.settings.stdSex, bw = latestWeight(day)?.weightLb, h = S.settings.heightIn;
+  const bmi = bw && h ? 703 * bw / (h * h) : null;
+  const median = bmi ? Math.round(41.2 - .61 * bmi - (sex === "f" ? 2.7 : 0) + .43) : sex === "f" ? 23 : sex === "m" ? 26 : 25;
+  return { median, low: CALF_LOW[sex || "x"], bmi };
+}
+// Both legs from the latest day with a calf result: an old result for the other leg would skew the comparison
+function calfRead(day) {
+  const d = Object.keys(S.tests || {}).filter(k => k <= day && (S.tests[k].calfL != null || S.tests[k].calfR != null)).sort().pop();
+  if (!d) return null;
+  const L = S.tests[d].calfL ?? null, R = S.tests[d].calfR ?? null;
+  const norm = calfNorm(day), worst = Math.min(...[L, R].filter(v => v != null)), both = L != null && R != null;
+  const gap = both && Math.max(L, R) > 0 ? (Math.max(L, R) - Math.min(L, R)) / Math.max(L, R) : 0;
+  const weak = both && gap > .1 ? (L < R ? "left" : "right") : null;
+  const lvl = worst < norm.low ? "warn" : weak ? "warn" : worst >= norm.median ? "good" : "neutral";
+  return { L, R, day: d, norm, gap, weak, lvl };
+}
+/* McGill's torso endurance ratios (McGill et al. 1999; ACE's protocol sheet): flexion:extension under 1.0, right:left side
+   bridge 0.95–1.05, either side bridge:extension under 0.75. The relationships matter more than any one time. */
+function coreRead(day) {
+  const t = lastTests(day), v = k => t[k]?.v, out = [];
+  if (v("flex") && v("ext")) { const r = v("flex") / v("ext"); out.push({ k: "fe", n: "Front : back", r, ok: r < 1, want: "under 1.0", fix: "The back hold is short next to the front: more back extensions or bird dogs." }); }
+  if (v("sideL") && v("sideR")) { const r = v("sideR") / v("sideL"); out.push({ k: "lr", n: "Right side : left side", r, ok: r >= .95 && r <= 1.05, want: "0.95–1.05", fix: `The ${r < 1 ? "right" : "left"} side is weaker: add a set of side plank with that side down.` }); }
+  if (v("ext") && (v("sideL") || v("sideR"))) { const r = Math.max(v("sideL") || 0, v("sideR") || 0) / v("ext"); out.push({ k: "se", n: "Side : back", r, ok: r < .75, want: "under 0.75", fix: "The back hold is short next to the sides: more back extensions or bird dogs." }); }
+  if (!out.length && !["flex", "ext", "sideL", "sideR"].some(v)) return null;
+  return { rows: out, day: ["flex", "ext", "sideL", "sideR"].map(k => t[k]?.day).filter(Boolean).sort().pop(), t };
+}
+// Skill ladders: no population data behind these, just the usual order of progressions. You tick the step you reached.
+const LADDERS = {
+  ab_wheel: ["Kneeling, halfway out ×10", "Kneeling, full reach ×10", "Standing, halfway out ×5", "Standing, full reach ×1"],
+  leg_raise: ["Hanging knee raise ×10", "Straight legs to hip height ×10", "Knees to elbows ×10", "Toes to bar ×10"],
+};
+function ladderAt(exId) { return S.settings.milestones?.[exId]?.s || 0; }
+/* Farmer's carry, per hand against bodyweight, held 30 s or more. Coaching rules of thumb rather than population data:
+   half your bodyweight in each hand is the usual "solid" mark, your full bodyweight in each hand an advanced one. */
+const CARRY_STEPS = [[.25, "¼ bodyweight"], [.5, "½ bodyweight", "a solid mark"], [.75, "¾ bodyweight"], [1, "Bodyweight", "an advanced mark"]];
+function carryRead(day) {
+  const bw = latestWeight(day)?.weightLb; if (!bw) return null;
+  let best = null;
+  for (const { day: d, e } of historyFor("farmer", addDays(day, 1))) for (const x of doneSets(e)) if (x.r >= 30 && x.w > 0 && (!best || x.w > best.w)) best = { w: x.w, r: x.r, day: d };
+  if (!best) return null;
+  const ratio = best.w / bw;
+  return { ...best, ratio, step: CARRY_STEPS.filter(([f]) => ratio >= f - .005).length, next: CARRY_STEPS.find(([f]) => ratio < f - .005) };
 }
 
 // noDeload: leave out deload sessions, which are light on purpose (for progression and stalls)
@@ -1649,7 +1781,7 @@ function adaptRoutine(r, day) {
         .sort((a, b) => isFav(b.id) - isFav(a.id) || (used[b.id] || 0) - (used[a.id] || 0) || Object.keys(a.muscles).length - Object.keys(b.muscles).length)[0];
       if (!pick) continue;
       const n = Math.min(3, Math.ceil(gap));
-      items.push({ ex: pick.id, sets: n, r: pick.kind === "time" ? 30 : pick.kind === "bodyweight" ? 10 : 12, rHi: pick.kind === "time" ? 45 : 15, w: 0 });
+      items.push({ ex: pick.id, sets: n, r: pick.kind === "time" ? 30 : pick.kind === "bodyweight" ? 10 : 12, rHi: pick.kind === "time" ? 45 : 15, w: 0, ...REP_OVERRIDE[pick.id] });
       changes.push(`+ ${n} sets <b>${esc(pick.name)}</b> (your routines give ${MUSCLES[m].n.toLowerCase()} ${Math.round(cov[m])} of ${MUSCLES[m].lo} sets a week${extra[m] >= .5 ? `; ${Math.round(extra[m])} extra so far` : ""})`);
       count(pick.id, n); total += n; added++;
       for (const [mm, w] of Object.entries(pick.muscles)) if (extra[mm] != null) extra[mm] += w * n;
@@ -1677,7 +1809,7 @@ function routineCoverage(day) {
    the exercises you've done for that muscle. Exercises: what your gear and joints allow; main lifts prefer the ones
    you've done most (so progression has a history to work from). */
 const SLOT_SUBS = {
-  squat:  ["Squat", ["squat", "front_squat", "goblet", "split_squat", "lunge"], "squat"],
+  squat:  ["Squat", ["squat", "front_squat", "goblet", "split_squat", "lunge", "step_up"], "squat"],
   hinge:  ["Hinge", ["deadlift", "rdl", "hip_thrust", "sl_rdl", "glute_bridge", "kb_swing"], "hinge"],
   hpress: ["Press", ["bench", "db_bench", "floor_press", "incline_db", "dip", "pushup"], "press"],
   vpress: ["Overhead", ["ohp", "db_ohp", "pike_pushup"], "overhead"],
@@ -1686,7 +1818,7 @@ const SLOT_SUBS = {
 };
 const SESSION_SLOTS = [["squat", "hinge"], ["hpress", "vpress"], ["hpull", "vpull"]];
 const AUTO = { id: "auto", name: "Balanced session", items: [], auto: true };
-const CORE_TYPES = { brace: ["Bracing", ["plank", "ab_wheel"]], rotate: ["Rotation", ["side_plank", "twist", "pallof"]], flex: ["Flexion", ["leg_raise", "situp", "crunch"]] };
+const CORE_TYPES = { brace: ["Bracing", ["plank", "ab_wheel", "dead_bug", "farmer"]], rotate: ["Rotation", ["side_plank", "twist", "pallof", "suitcase"]], flex: ["Flexion", ["leg_raise", "situp", "crunch", "w_crunch"]] };
 // Which kind of core work an exercise is (your own core exercises: rotation when obliques lead, else flexion); null when it isn't core
 function coreType(exId) {
   const k = Object.keys(CORE_TYPES).find(k => CORE_TYPES[k][1].includes(exId)); if (k) return k;
@@ -1790,6 +1922,7 @@ function buildSession(day) {
     const it = fromRoutine(id), E = exById(id);
     if (it) return { sets: it.sets, r: it.r, rHi: it.rHi || it.r };
     if (E.kind === "time") return { sets: 2, r: 30, rHi: 45 };
+    if (REP_OVERRIDE[id]) return { sets: 2, ...REP_OVERRIDE[id] };
     const small = Object.keys(E.muscles).every(m => SMALL_MUSCLES.has(m) || E.muscles[m] < 1);
     if (E.kind === "bodyweight") return main ? { sets: 3, r: 5, rHi: 12 } : { sets: 2, r: 10, rHi: 20 };
     return main ? { sets: 3, r: 6, rHi: 10 } : small ? { sets: 2, r: 12, rHi: 20 } : { sets: 2, r: 10, rHi: 15 };
@@ -2450,7 +2583,7 @@ function openBody(focusNote) {
 // One door for everything you might log that isn't a set
 function openLog() {
   const row = (act, t, d, extra = "") => `<button class="exrow" data-act="${act}" ${extra}><div class="l"><div>${t}</div><div class="small muted">${d}</div></div><span class="chev" aria-hidden="true">›</span></button>`;
-  $("#sheet").innerHTML = sheetHtml("Log", row("cl-open", "Cardio", "A run, row, ride or walk") + row("wt-open", "Weigh-in", "Weight and body fat") + row("tape-open", "Measurements", "Waist, neck, arm, chest, thigh. Every 2 weeks") + row("bodysheet", "Note", "Aches, sleep, how you feel. The plan adjusts.", `data-focus="1"`));
+  $("#sheet").innerHTML = sheetHtml("Log", row("cl-open", "Cardio", "A run, row, ride or walk") + row("wt-open", "Weigh-in", "Weight and body fat") + row("tape-open", "Measurements", "Waist, neck, arm, chest, thigh. Every 2 weeks") + row("tests-open", "Tests", "Calf raise test and core holds. Every couple of months") + row("bodysheet", "Note", "Aches, sleep, how you feel. The plan adjusts.", `data-focus="1"`));
 }
 // The plan for the day being shown: today's comes from the coach, later days from the look-ahead
 function planFor(day, c = coach(day)) {
@@ -2661,7 +2794,7 @@ function renderEntry(e, i, day, entries, actx, auto) {
   const unitLbl = ex.kind === "time" ? "sec" : "reps";
   const nDone = doneSets(e).length, started = nDone > 0, allDone = e.sets.length && nDone === e.sets.length;
   const adv = started ? { lvl: 0 } : exerciseAdvice(e.ex, day, actx);
-  const doneTxt = s => ex.kind === "time" ? `${s.r}s${s.w ? ` · +${fmtW(s.w)}` : ""}`
+  const doneTxt = s => ex.kind === "time" ? `${s.r}s${s.w ? ` · ${LOADED_HOLD.has(ex.id) ? "" : "+"}${fmtW(s.w)}${PER_HAND.has(ex.id) ? " each" : ""}` : ""}`
     : `${ex.kind === "bodyweight" ? (s.w ? `BW + ${fmtW(s.w)}` : "Bodyweight") : fmtW(s.w || 0)} × ${s.r}`;
   // "30 lb × 8, 8, 7" when the weight held; otherwise each set
   const setsTxt = sets => ex.kind !== "time" && sets.length && sets.every(x => (x.w || 0) === (sets[0].w || 0))
@@ -2731,10 +2864,10 @@ function renderEntry(e, i, day, entries, actx, auto) {
     </div>` : `
     <div class="setrow">
       <span class="idx">${j + 1}</span>
-      ${ex.kind === "time" ? `<span class="small muted">${s.w ? "" : "bodyweight"}</span>` : `
+      ${ex.kind === "time" && !LOADED_HOLD.has(ex.id) ? `<span class="small muted">${s.w ? "" : "bodyweight"}</span>` : `
       <div class="stepper"><button data-act="w-" data-i="${i}" data-j="${j}" aria-label="Less weight">−</button>
         <input id="w-${i}-${j}" inputmode="decimal" data-act="w" data-i="${i}" data-j="${j}" value="${s.w ? toDisp(s.w) : ""}" placeholder="${ex.kind === "bodyweight" ? "BW" : "0"}" aria-label="Weight, set ${j + 1}">
-        <span class="u">${s.w || ex.kind === "weight" ? unit() : "+"}</span><button data-act="w+" data-i="${i}" data-j="${j}" aria-label="More weight">+</button></div>`}
+        <span class="u">${s.w || ex.kind !== "bodyweight" ? unit() : "+"}</span><button data-act="w+" data-i="${i}" data-j="${j}" aria-label="More weight">+</button></div>`}
       <div class="stepper"><button data-act="r-" data-i="${i}" data-j="${j}" aria-label="Fewer ${unitLbl}">−</button>
         <input id="r-${i}-${j}" inputmode="numeric" data-act="r" data-i="${i}" data-j="${j}" value="${s.r}" aria-label="${unitLbl}, set ${j + 1}">
         <span class="u">${ex.kind === "time" ? "s" : "×"}</span><button data-act="r+" data-i="${i}" data-j="${j}" aria-label="More ${unitLbl}">+</button></div>
@@ -2751,7 +2884,7 @@ function renderEntry(e, i, day, entries, actx, auto) {
       ${!started && rangeTip(e.ex, actx) ? `<div class="hint info"><b>Stiff today?</b> ${esc(rangeTip(e.ex, actx))}</div>` : ""}
       ${target ? `<div class="hint ${tcls} target">${target}</div>` : ""}
       ${wuRow}
-      ${allDone || knowsColumns() ? "" : `<div class="setrow small muted" aria-hidden="true"><span></span><span class="label">${ex.kind === "time" ? "" : ex.kind === "bodyweight" ? "Added load" : "Weight"}</span><span class="label">${ex.kind === "time" ? "Seconds" : "Reps"}</span><span></span></div>`}
+      ${allDone || knowsColumns() ? "" : `<div class="setrow small muted" aria-hidden="true"><span></span><span class="label">${ex.kind === "time" && !LOADED_HOLD.has(ex.id) ? "" : ex.kind === "bodyweight" ? "Added load" : "Weight"}</span><span class="label">${ex.kind === "time" ? "Seconds" : "Reps"}</span><span></span></div>`}
       ${rows}
       ${allDone || e.effort ? `<div class="foot"><span class="small muted">How did it feel?</span>${effortBtns}</div>` : ""}
     </div>`;
@@ -2907,7 +3040,7 @@ function renderStrength(today) {
   if (!ids.length) return `<section class="block"><h2>Strength</h2><div class="empty"><b>No finished sets yet.</b><span class="small">Once you tick off a few sets, this page shows your strength estimate for each lift and how it's moving.</span></div></section>`;
   const rows = ids.map(id => { const t = liftTrend(id, today); if (!t) return "";
     return `<button class="liftrow" data-act="progpage" data-v="lift:${esc(id)}"><span class="l"><b>${esc(t.ex.name)}</b><span class="small muted num">${t.fmt(t.last.score)} ${t.unitTxt}${t.ex.kind === "weight" ? " est. max" : ""}</span></span>${spark(t.hl.slice(-12).map(r => r.score))}<span class="num small tr ${t.trend?.cls || ""}">${t.trend ? `${t.trend.arrow} ${t.trend.pct}%` : "—"}</span><span class="chev" aria-hidden="true">›</span></button>`; }).join("");
-  return `${renderLevels(today)}
+  return `${renderLevels(today)}${renderTests(today)}
     <section class="block">
       <h2>Your lifts</h2>
       <p class="small muted" style="margin:0">Latest session against four weeks ago. Deload sessions are left out.</p>
@@ -3113,7 +3246,39 @@ function renderLevels(today) {
     <div class="lvs">${rows.map(row).join("")}</div>
     <div class="lvticks" aria-hidden="true">${LEVELS.map((n, i) => `<span style="left:${(i + 1) * 20}%">${i < 4 ? n.slice(0, 3) + "." : n}</span>`).join("")}</div>
     <div class="small" aria-live="polite" style="margin-top:8px">${detail}</div>
-    <p class="small muted" style="margin:6px 0 0">Rough levels from your best set in the last 8 weeks. "+" means you're at your gear's limit, so you may be stronger than this.${none.length ? ` No standards for ${none.join(", ")}.` : ""}</p>
+    <p class="small muted" style="margin:6px 0 0">Rough levels from your best set in the last 8 weeks. "+" means you're at your gear's limit, so you may be stronger than this.${none.length ? ` No standards for ${none.join(", ")}${none.some(n => /calves|abs|obliques/.test(n)) ? "; calves and core have tests below" : ""}.` : ""}</p>
+  </section>`;
+}
+// Tests and milestones: the calf raise test, core balance, carries and skill ladders. Shown whatever the standards setting.
+function renderTests(today) {
+  const calf = calfRead(today), core = coreRead(today), carry = carryRead(today);
+  const ladders = Object.keys(LADDERS).filter(id => ladderAt(id) || canDo(id) || historyFor(id).length);
+  const pill = (lvl, t) => `<span class="pill ${lvl}">${t}</span>`;
+  const when = d => `<span class="small muted">· ${fmtDay(d, { month: "short", day: "numeric" })}</span>`;
+  let calfHtml;
+  if (calf) {
+    const n = calf.norm, side = (k, v) => v == null ? "" : `${k} <b class="num">${v}</b>`;
+    calfHtml = `<div class="tsrow"><div><b>Calf raise test</b> ${when(calf.day)}</div>
+      <div class="small">${[side("Left", calf.L), side("Right", calf.R)].filter(Boolean).join(" · ")} reps ${calf.lvl === "good" ? pill("good", "At or above typical") : Math.min(calf.L ?? 1e3, calf.R ?? 1e3) < n.low ? pill("warn", "Low") : calf.weak ? pill("warn", "Uneven") : pill("neutral", "Below typical")}</div>
+      <div class="small muted">Typical for ${n.bmi ? "your build" : "adults"}: about ${n.median} a leg; under ${n.low} is unusually low.${calf.weak ? ` Your ${calf.weak} leg is ${Math.round(calf.gap * 100)}% behind: rehab programmes usually aim for within 10%. Single-leg calf raises on that side first.` : ""}${n.bmi ? "" : " Add your height under Setup → About you for a number that fits your build."}</div></div>`;
+  } else calfHtml = `<div class="tsrow"><div><b>Calf raise test</b></div><div class="small muted">Reps on one leg to a steady beat. Healthy adults average about 25 a leg; well short of that, or one leg well behind the other, is worth working on for the Achilles.</div></div>`;
+  let coreHtml;
+  if (core && core.rows.length) coreHtml = `<div class="tsrow"><div><b>Core balance</b> ${when(core.day)}</div>
+      ${core.rows.map(r => `<div class="small">${r.n} <b class="num">${r.r.toFixed(2)}</b> ${pill(r.ok ? "good" : "warn", r.ok ? "Balanced" : "Off")} <span class="muted">(want ${r.want}).${r.ok ? "" : ` ${r.fix}`}</span></div>`).join("")}</div>`;
+  else coreHtml = `<div class="tsrow"><div><b>Core balance</b>${core ? ` ${when(core.day)}` : ""}</div><div class="small muted">${core ? "Add the missing holds to see the ratios: front and back, and both sides." : "Four timed holds: front, back and each side. What matters is how they compare, not the times themselves."}</div></div>`;
+  const carryHtml = carry ? `<div class="tsrow"><div><b>Farmer's carry</b> ${when(carry.day)}</div>
+      <div class="small"><b class="num">${fmtW(carry.w)}</b> each hand for ${carry.r}s, ${carry.ratio.toFixed(2)}× bodyweight ${carry.step ? pill(carry.step >= 2 ? "good" : "neutral", CARRY_STEPS[carry.step - 1][1]) : ""}</div>
+      ${carry.next ? `<div class="small muted">Next: ${fmtW(latestWeight(today).weightLb * carry.next[0])} each hand for 30 seconds, ${carry.next[1].toLowerCase()}${carry.next[2] ? `: ${carry.next[2]}` : ""}.</div>` : ""}</div>`
+    : canDo("farmer") ? `<div class="tsrow"><div><b>Farmer's carry</b></div><div class="small muted">Log a carry of 30 seconds or more. Half your bodyweight in each hand is a solid mark; your full bodyweight is an advanced one.</div></div>` : "";
+  const ladderHtml = ladders.map(id => { const at = ladderAt(id);
+    return `<div class="tsrow"><div><b>${esc(exById(id).name)}</b> ${at ? when(S.settings.milestones[id].day) : ""}</div>
+      <div class="ladder" role="group" aria-label="${esc(exById(id).name)} steps">${LADDERS[id].map((t, i) => `<button class="chipbtn${i < at ? " primary" : ""}" data-act="ms" data-id="${id}" data-s="${i + 1}" aria-pressed="${i < at}">${i < at ? "✓ " : ""}${esc(t)}</button>`).join("")}</div></div>`; }).join("");
+  return `<section class="block">
+    <h2>Tests and milestones ${srcBtn("tests")}</h2>
+    <p class="small muted" style="margin:0">For what the strength levels don't cover: calves, core and grip. These don't change your plan.</p>
+    <div class="tests">${calfHtml}${coreHtml}${carryHtml}${ladderHtml}</div>
+    ${ladderHtml ? `<p class="small muted" style="margin:6px 0 0">Ladders: tap the hardest step you can do with good form.</p>` : ""}
+    <div class="actions"><button class="btn" data-act="tests-open">${calf || core ? "Log a new test" : "Take a test"}</button></div>
   </section>`;
 }
 function renderMuscleWeeks(today) {
@@ -3777,6 +3942,13 @@ SOURCES.warmup = { t: "Warm-up sets", p: [
   "A few lighter sets of the lift itself before the working sets is standard practice in strength coaching: it rehearses the movement and lets you check how the weight moves, without tiring you out. Studies that compared warm-up styles found that a lift-specific ramp like this leads to as many or more reps in the working sets, while long stretching beforehand can cost a little.",
   "Iron Ledger ramps to about 40%, 60% and (from 90 lb) 80% of your first working weight, with fewer reps as it gets heavier, rounded to what your plates can make. Small accessories don't need it. Warm-up steps aren't logged, so they never count as sets."],
   refs: [["Ribeiro et al. 2014, warm-up procedures and resistance training performance (Perceptual and Motor Skills)", "https://pubmed.ncbi.nlm.nih.gov/?term=Ribeiro+2014+warm-up+procedures+resistance+training+performance"], ["McCrary et al. 2015, systematic review of upper-body warm-ups (Br J Sports Med)", "https://pubmed.ncbi.nlm.nih.gov/?term=McCrary+2015+upper+body+warm-up+systematic+review"], ["NSCA, Essentials of Strength Training and Conditioning (warm-up chapter)", "https://www.nsca.com/education/books/essentials-of-strength-training-and-conditioning/"]] };
+SOURCES.tests = { t: "Tests and milestones", p: [
+    "The strength levels compare 1-rep maxes with bodyweight. That doesn't work for calves, abs or grip: calf-raise loads swing with range of motion and machine, and a plank or a set of crunches measures endurance, not strength. So these sit apart from the levels and never change your plan.",
+    "Calf raise test: reps on one leg at one every 2 seconds, knee straight. In 500 healthy adults (Sleeswijk Visser et al. 2025) the median was 26 a leg for men and 23–24 for women, lower with a higher BMI and less activity; the bottom 2.5% managed under about 13 (men) or 11 (women). Iron Ledger uses their equation with your BMI and assumes you're active. Healthy legs showed no average difference between sides; rehab programmes commonly aim for the weaker side within 10% of the other, a rule of thumb rather than a finding of that study.",
+    "Core balance: McGill's four holds. Back pain is linked more with the balance between them than with any one time, so only the ratios are judged: front under 1.0 × back, the two sides within 5% of each other, and each side under 0.75 × back. The back hold needs your legs held down; do it the same way each time.",
+    "Farmer's carry: half your bodyweight in each hand for 30 seconds is a common coaching mark, your full bodyweight an advanced one. Rules of thumb, not population data.",
+    "Ab wheel and hanging leg raise steps: the usual order of progressions, not norms. Tick the hardest one you can do with good form."],
+    refs: [["Sleeswijk Visser et al. 2025, calf raise test norms in 500 adults (Braz J Phys Ther)", "https://doi.org/10.1016/j.bjpt.2025.101188"], ["McGill et al. 1999, torso endurance times and ratios (Arch Phys Med Rehabil)", "https://pubmed.ncbi.nlm.nih.gov/10453772/"], ["ACE, McGill's torso endurance test protocol", "https://www.acefitness.org/images/webcontent/assets/certification/ace-answers/forms/pt/19_Mcgills_Torso_Muscular_Endurance_Test_Battery_Protocol.pdf"], ["Hébert-Losier et al. 2024, foot position changes calf raise test results (The Foot)", "https://doi.org/10.1016/j.foot.2024.102112"]] };
 SOURCES.tape = { t: "Tape vs the scale's body fat", p: [
   "Home scales estimate body fat by bioelectrical impedance: a small current runs through your feet, and a formula turns the resistance into fat and muscle using your height, weight, age and sex. The current follows water, so the reading moves with hydration, a recent meal or workout, and even skin temperature. Training changes how much water your muscles hold, which is exactly when these scales get less reliable. Comparisons against DEXA find they miss individual changes by more than the changes you're trying to see over a few months.",
   "A tape is low-tech but direct. On a lean bulk, the waist is the best simple fat signal: if weight climbs while the waist stays about flat (under a quarter inch, about 0.6 cm, a month) and arms, chest or thighs grow, most of the gain is muscle. Iron Ledger trims the calorie target by about 100 a day when the waist rises faster than that even though weight is on target.",
@@ -3994,6 +4166,9 @@ document.addEventListener("click", async ev => {
     case "bpclear": S.libSel = null; render(); break;
     case "wkmode": S.settings = { ...S.settings, week: { ...WEEK_DEFAULT, ...(S.settings.week || {}), mode: b.dataset.v } }; render(); await saveDoc("settings/main", S.settings); break;
     case "lvview": S.lvView = b.dataset.v; S.lvSel = null; try { localStorage.setItem("il-lv-view", S.lvView); } catch {} render(); break;
+    case "ms": { const id = b.dataset.id, st = +b.dataset.s, ms = { ...(S.settings.milestones || {}) };
+      if (ladderAt(id) === st) { if (st > 1) ms[id] = { s: st - 1, day: dayKey(new Date()) }; else delete ms[id]; } else ms[id] = { s: st, day: dayKey(new Date()) };
+      S.settings = { ...S.settings, milestones: ms }; render(); await saveDoc("settings/main", S.settings); break; }
     case "lvsel": S.lvSel = S.lvSel === b.dataset.k ? null : b.dataset.k; render(); break;
     case "stdsex": S.settings = { ...S.settings, stdSex: S.settings.stdSex === b.dataset.v ? null : b.dataset.v }; render(); await saveDoc("settings/main", S.settings); break;
     case "theme": setThemePref(b.dataset.v); render(); break;
@@ -4177,7 +4352,7 @@ function loadDemo() {
   const plan = [
     ["Push", [["bench", 135, 8], ["ohp", 85, 8], ["lateral", 15, 12], ["pushdown", 40, 12]]],
     ["Pull", [["bb_row", 115, 8], ["pullup", 0, 6], ["face_pull", 30, 15], ["db_curl", 25, 10]]],
-    ["Legs", [["squat", 155, 6], ["rdl", 135, 8], ["calf", 90, 12], ["situp", 0, 10]]],
+    ["Legs", [["squat", 155, 6], ["rdl", 135, 8], ["calf", 90, 12], ["farmer", 50, 40]]],
   ];
   let k = 0;
   for (let d = 24; d >= 1; d--) {
@@ -4198,6 +4373,8 @@ function loadDemo() {
   S.tape = { [addDays(today, -42)]: { waist: 34.5, neck: 15.5, arm: 14, chest: 40, thigh: 22.5 }, [addDays(today, -28)]: { waist: 34.25, neck: 15.5, arm: 14.25, chest: 40.25, thigh: 22.5 },
     [addDays(today, -14)]: { waist: 34.25, neck: 15.5, arm: 14.25, chest: 40.5, thigh: 22.75 }, [today]: { waist: 34.5, neck: 15.75, arm: 14.5, chest: 40.75, thigh: 23 } };
   S.settings.heightIn ||= 70;
+  S.tests = { [addDays(today, -30)]: { calfL: 21, calfR: 26, flex: 95, ext: 120, sideL: 70, sideR: 62 } };
+  S.settings.milestones = { ab_wheel: { s: 2, day: addDays(today, -20) } };
   const rowAt = parseDay(addDays(today, -1)).getTime() + 5 * 36e5;
   S.cardio = [{ id: "x", name: "Afternoon Row", sport: "Rowing", day: addDays(today, -1), t: rowAt, mins: 30, km: 6.5, re: 42, muscles: CARDIO.Rowing }];
   S.conn.garmin = { st: "ok", at: Date.now(), n: 21 }; S.conn.strava = { st: "ok", at: Date.now(), n: 1 };

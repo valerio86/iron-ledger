@@ -12,8 +12,8 @@ const entry = (ex, w, r, effort = "solid", n = 3) => ({ ex, effort, sets: sets(w
 const session = (day, ...entries) => ({ [day]: { date: day, entries } });
 // Run fn with this data in place of the app's state, then put everything back
 function scene(state, fn) {
-  const keys = ["sessions", "cardio", "health", "routines", "custom", "settings", "tape"], saved = Object.fromEntries(keys.map(k => [k, S[k]]));
-  Object.assign(S, { sessions: {}, cardio: [], health: {}, routines: {}, custom: {}, settings: { unit: "lb" }, tape: {} }, state);
+  const keys = ["sessions", "cardio", "health", "routines", "custom", "settings", "tape", "tests"], saved = Object.fromEntries(keys.map(k => [k, S[k]]));
+  Object.assign(S, { sessions: {}, cardio: [], health: {}, routines: {}, custom: {}, settings: { unit: "lb" }, tape: {}, tests: {} }, state);
   try { return fn(); } finally { Object.assign(S, saved); }
 }
 
@@ -933,6 +933,48 @@ function run() {
       eq(applied, ["dark", "light", "system", "system"]);
     } finally { window.applyTheme = realApply; saved == null ? localStorage.removeItem("il-theme") : localStorage.setItem("il-theme", saved); }
   });
+
+  // ---------- New exercises, tests and milestones ----------
+  test("exercises: every built-in has a how-to", () => { const miss = BUILTIN.filter(e => !GUIDE[e.id]).map(e => e.id); eq(miss, []); });
+  test("exercises: new core work joins the rotation", () => {
+    eq(["dead_bug", "farmer", "suitcase", "w_crunch"].map(coreType), ["brace", "brace", "rotate", "flex"]);
+  });
+  test("exercises: carries take a load and the farmer's carry counts per hand", () => { ok(LOADED_HOLD.has("farmer") && LOADED_HOLD.has("suitcase")); ok(PER_HAND.has("farmer") && !PER_HAND.has("suitcase")); });
+  test("exercises: gear decides carries and step-ups", () => scene({ settings: { unit: "lb", equip: { have: ["barbell", "plates"] } } }, () => {
+    ok(!canDo("farmer") && !canDo("step_up") && canDo("bk_calf") && canDo("nordic"));
+  }));
+  test("exercises: a Nordic curl picked by a balanced session gets a few slow reps", () => scene({
+    settings: { unit: "lb", week: { mode: "auto" }, equip: { have: ["barbell", "plates"] }, prefs: { fav: ["nordic"] } } },
+    () => { const it = buildSession(today).items.find(i => i.ex === "nordic"); if (it) eq([it.r, it.rHi], [3, 6]); else eq(REP_OVERRIDE.nordic, { r: 3, rHi: 6 }); }));
+  test("calf test: typical count follows BMI and sex", () => {
+    scene({ settings: { unit: "lb", stdSex: "m", heightIn: 70 }, health: { [ago(1)]: { weightLb: 160 } } }, () => eq(calfNorm(today).median, 28));
+    scene({ settings: { unit: "lb", stdSex: "f", heightIn: 70 }, health: { [ago(1)]: { weightLb: 160 } } }, () => eq(calfNorm(today).median, 25));
+    scene({ settings: { unit: "lb", stdSex: "m" } }, () => eq([calfNorm(today).median, calfNorm(today).low], [26, 13]));
+  });
+  test("calf test: an uneven pair is flagged with the weaker side", () => scene({ settings: { unit: "lb", stdSex: "m" }, tests: { [ago(3)]: { calfL: 20, calfR: 27 } } }, () => {
+    const c = calfRead(today); eq([c.weak, c.lvl], ["left", "warn"]);
+  }));
+  test("calf test: both legs come from the same day", () => scene({ settings: { unit: "lb", stdSex: "m" },
+    tests: { [ago(40)]: { calfL: 20, calfR: 28 }, [ago(3)]: { calfL: 26 } } }, () => {
+    const c = calfRead(today); eq([c.L, c.R, c.weak], [26, null, null]);
+  }));
+  test("calf test: within 10% isn't flagged, and the latest result counts", () => scene({ settings: { unit: "lb", stdSex: "m" },
+    tests: { [ago(60)]: { calfL: 10, calfR: 30 }, [ago(3)]: { calfL: 27, calfR: 28 } } }, () => {
+    const c = calfRead(today); eq([c.L, c.R, c.weak, c.lvl], [27, 28, null, "good"]);
+  }));
+  test("core balance: McGill's ratios, ACE's worked example", () => scene({ tests: { [ago(2)]: { flex: 120, ext: 150, sideR: 88, sideL: 92 } } }, () => {
+    const r = coreRead(today).rows; eq(r.map(x => x.k), ["fe", "lr", "se"]); ok(r.every(x => x.ok)); near(r[0].r, .8);
+  }));
+  test("core balance: a weak back hold shows up", () => scene({ tests: { [ago(2)]: { flex: 120, ext: 90, sideR: 80, sideL: 80 } } }, () => {
+    const r = coreRead(today).rows; eq(r.map(x => x.ok), [false, true, false]);
+  }));
+  test("core balance: results from different days combine", () => scene({ tests: { [ago(20)]: { sideR: 60, sideL: 70 }, [ago(2)]: { flex: 100, ext: 140 } } }, () => {
+    const r = coreRead(today).rows; eq(r.map(x => x.k), ["fe", "lr", "se"]); ok(!r[1].ok);
+  }));
+  test("farmer's carry: the heaviest hold of 30 s or more, against bodyweight", () => scene({ health: { [ago(1)]: { weightLb: 160 } },
+    sessions: { ...session(ago(5), { ex: "farmer", sets: [{ w: 90, r: 20, done: true }, { w: 80, r: 35, done: true }] }) } }, () => {
+    const c = carryRead(today); eq([c.w, c.step], [80, 2]); eq(c.next[0], .75);
+  }));
 
   const failed = results.filter(r => !r.ok);
   document.title = failed.length ? `${failed.length} FAILED` : "all passed";

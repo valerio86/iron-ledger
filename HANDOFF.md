@@ -1,7 +1,7 @@
 # Handoff
 
 The single source of truth for what's next: open to-dos, the backlog, and what's deliberately not planned.
-Remove an item once it's done (git history keeps the record). Last updated 2026-12-05.
+Remove an item once it's done (git history keeps the record). Last updated 2026-12-18.
 
 ## Next up
 
@@ -11,7 +11,10 @@ Suggested order on 2026-12-05:
    joint caution, "Stiff today?" tips, rest-day mobility, the shared exercise list with its muscle filter, and
    "What more gear would unlock", and the 2026-12-05 theme switch (Setup → The app → Theme). So far they've been
    checked in tests and desktop Chrome only.
-2. **Post sessions to Strava** (see Features). Parked by the user on 2026-12-05 ("keep this for later").
+2. **Try the 2026-12-18 additions:** eight new exercises (step-up, bent-knee calf raise, Nordic curl, weighted crunch,
+   dead bug, farmer's and suitcase carries with a weight field, tibialis raise as ankle care) and Progress → Strength →
+   Tests and milestones (+ Log → Tests). Checked in tests and desktop Chrome with demo data only.
+3. **Post sessions to Strava** (see Features). Parked by the user on 2026-12-05 ("keep this for later").
 
 Error reports are live (2026-12-05): worker redeployed with `ADMIN_UID` set, and the row shows in Setup for the
 user's account. The first GitHub Actions run passed (237 of 237).

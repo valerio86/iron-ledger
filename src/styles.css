@@ -586,3 +586,8 @@ section.block.wktop { margin-top: 0; }
 .eqbar { display: grid; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .eqins { display: flex; gap: 12px; flex-wrap: wrap; }
 .eqin { display: flex; align-items: center; gap: 6px; }
+/* Tests and milestones */
+.tests { display: grid; gap: 12px; margin-top: 10px; }
+.tsrow { display: grid; gap: 3px; }
+.ladder { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.ladder .chipbtn { font-size: 12px; padding: 4px 10px; }

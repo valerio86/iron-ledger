@@ -746,6 +746,8 @@ function exerciseAdvice(exId, day, ctx) {
   }
   const tired = prim.filter(m => readiness(ctx.fat[m]) === "fat");
   if (tired.length) bump(1, `${tired.map(m => MUSCLES[m].n.toLowerCase()).join(", ")} still fatigued`);
+  const third = hitsWorked(exId, ctx.two);
+  if (third.length) bump(1, `you trained ${muscleList(third)} the last two days`);
   const over = prim.filter(m => ctx.wk[m] >= MUSCLES[m].hi);
   if (over.length) bump(1, `${over.map(m => MUSCLES[m].n.toLowerCase()).join(", ")} already at ${over.map(m => ctx.wk[m].toFixed(0)).join("/")} sets this week (cap ~${MUSCLES[over[0]].hi})`);
   if (HEAVY.has(exId) && ctx.readiness != null && ctx.readiness < 50) bump(1, `readiness is ${ctx.readiness}: heavy barbell work costs more today`);
@@ -844,7 +846,7 @@ function jointRatios(day) {
 function adviceCtx(day) {
   const dayStart = parseDay(day).getTime() - 12 * 36e5;
   return { issues: activeIssues(day), fat: fatigueAt(day === dayKey(new Date()) ? Date.now() : dayStart + 8 * 36e5, dayStart),
-    wk: setsPerMuscle(addDays(day, -6), addDays(day, -1)), readiness: healthOn(day)?.readiness, jr: jointRatios(day) };
+    wk: setsPerMuscle(addDays(day, -6), addDays(day, -1)), readiness: healthOn(day)?.readiness, jr: jointRatios(day), two: twoDaysRunning(day) };
 }
 
 /* ============================== State ============================== */
@@ -1585,7 +1587,12 @@ function agoText(k, day) { const n = daysBetween(k, day); return n === 1 ? "yest
    after a lift is allowed as catch-up when you're 2+ lifts short of the week, it isn't a third day in a row, recovery looks
    normal, and the session leaves yesterday's hard-worked muscles alone. */
 const B2B_HIT = 3;   // sets a muscle got yesterday (helpers count partly, easy sets half) that rule it out as a main mover today
-function workedYesterday(day) { const y = addDays(day, -1), s = setsPerMuscle(y, y); return new Set(Object.keys(s).filter(m => s[m] >= B2B_HIT)); }
+const STREAK_HIT = 2;   // sets a day that count towards "three days in a row"
+function hitHard(day) { const y = addDays(day, -1), s = setsPerMuscle(y, y); return new Set(Object.keys(s).filter(m => s[m] >= B2B_HIT)); }
+// Muscles trained on both of the last two days, even lightly: today would be the third in a row
+function twoDaysRunning(day) { const [a, b] = [1, 2].map(i => { const k = addDays(day, -i); return setsPerMuscle(k, k); }); return new Set(Object.keys(a).filter(m => a[m] >= STREAK_HIT && b[m] >= STREAK_HIT)); }
+// Muscles to rest today. Everything that suggests work uses this, so the coach never warns about its own suggestion
+function workedYesterday(day) { return new Set([...hitHard(day), ...twoDaysRunning(day)]); }
 // The main muscles of an exercise that were worked hard yesterday
 function hitsWorked(exId, worked) { return worked ? Object.entries(exById(exId).muscles).filter(([m, w]) => w >= 1 && worked.has(m)).map(([m]) => m) : []; }
 const muscleList = ms => ms.map(m => MUSCLES[m].n.toLowerCase()).join(", ");
@@ -1733,9 +1740,14 @@ function planDay(day) {
 /* Adaptive start: tailor a routine to today's gear, fatigue, joint load and weekly gaps. Returns the items plus what changed. */
 function adaptRoutine(r, day) {
   const ctx = adviceCtx(day), changes = [], items = [], wk = { ...ctx.wk };
+  // Leave out lifts for muscles that need the day, unless that would gut the routine: you picked it, so then it stays as it is
+  const rest = workedYesterday(day), two = twoDaysRunning(day), resting = it => it.care ? [] : hitsWorked(it.ex, rest);
+  const keepAll = r.items.filter(it => !it.care && !resting(it).length).length < 2;
   const count = (exId, n) => { for (const [m, w] of Object.entries(exById(exId).muscles)) if (wk[m] != null) wk[m] += w * n; };
   for (const it of r.items) {
     let ex = it.ex, sets = it.sets;
+    const tiredM = keepAll ? [] : resting(it);
+    if (tiredM.length) { changes.push(`Left out <b>${esc(exById(ex).name)}</b> (you worked ${muscleList(tiredM)} ${tiredM.every(m => two.has(m)) ? "the last two days" : "hard yesterday"})`); continue; }
     // 1. Swap what you can't (or shouldn't) do today for the closest alternative
     const sk = skipOf(ex);
     if (sk) {
@@ -1794,7 +1806,7 @@ function adaptRoutine(r, day) {
     for (const m of gaps) {
       if (added >= 2 || total >= base + 6) break;
       const gap = need(m); if (gap < 2) continue;
-      const pick = allEx().filter(e => (e.muscles[m] || 0) >= 1 && e.pattern !== "care" && canDo(e.id) && !skipped(e.id) && !items.some(x => x.ex === e.id) && exerciseAdvice(e.id, day, { ...ctx, noAlts: true }).lvl === 0)
+      const pick = allEx().filter(e => (e.muscles[m] || 0) >= 1 && e.pattern !== "care" && canDo(e.id) && !skipped(e.id) && !items.some(x => x.ex === e.id) && !hitsWorked(e.id, rest).length && exerciseAdvice(e.id, day, { ...ctx, noAlts: true }).lvl === 0)
         .sort((a, b) => isFav(b.id) - isFav(a.id) || (used[b.id] || 0) - (used[a.id] || 0) || Object.keys(a.muscles).length - Object.keys(b.muscles).length)[0];
       if (!pick) continue;
       const n = Math.min(3, Math.ceil(gap));
@@ -2084,7 +2096,7 @@ function coach(day) {
   const plan = planDay(day);
   if (sess?.entries?.length && liftedOn(addDays(day, -1))) {
     // Two lifting days running is fine for different muscles; warn only about the ones worked hard yesterday
-    const wy = workedYesterday(day), again = [...new Set(sess.entries.flatMap(e => hitsWorked(e.ex, wy)))];
+    const two = twoDaysRunning(day), wy = new Set([...hitHard(day)].filter(m => !two.has(m))), again = [...new Set(sess.entries.flatMap(e => hitsWorked(e.ex, wy)))];
     // The plan said no lift today (third day running, on pace, new to lifting, recovery down): say so even when the muscles differ
     if (plan.b2bNo) msgs.push({ k: "today", lvl: "warn", t: `${srcBtn("b2b")} The plan had today as a day off lifting: ${esc(plan.b2bNo)}. Keep today's sets light and well short of failure.` });
     else if (again.length) msgs.push({ k: "today", lvl: "warn", t: `${srcBtn("b2b")} You worked your <b>${muscleList(again)}</b> hard yesterday too. Muscles need about a day or two to recover, so keep those sets light and well short of failure.` });
@@ -2184,13 +2196,9 @@ function coach(day) {
   if (tired.length) msgs.push({ k: "today", lvl: "bad", t: `<b>${tired.map(m => MUSCLES[m].n).join(", ")}</b> ${tired.length > 1 ? "are" : "is"} still fatigued from recent sessions. Keep it light today, or swap to something fresh.` });
 
   // 2. Same muscle 3 days running
-  const streak = {};
-  for (let i = 0; i < 3; i++) {
-    const k = addDays(day, -i);
-    const sp = setsPerMuscle(k, k);
-    for (const m in sp) if (sp[m] >= 2) streak[m] = (streak[m] || 0) + 1;
-  }
-  const streaky = Object.keys(streak).filter(m => streak[m] === 3);
+  const twoDays = twoDaysRunning(day), direct = {};   // direct: today's sets with the muscle as a main mover, as in hitsWorked
+  for (const e of sess?.entries || []) for (const m of hitsWorked(e.ex, twoDays)) direct[m] = (direct[m] || 0) + doneSets(e).length * setWeight(e);
+  const streaky = Object.keys(direct).filter(m => direct[m] >= STREAK_HIT);
   if (streaky.length) msgs.push({ k: "today", lvl: "bad", t: `You've trained <b>${streaky.map(m => MUSCLES[m].n.toLowerCase()).join(", ")}</b> three days in a row. Muscles grow while they recover. Give ${streaky.length > 1 ? "them" : "it"} 48 hours.` });
 
   // 3. Weekly volume out of range
@@ -2276,9 +2284,9 @@ function coach(day) {
   }).sort((a, b) => (a.again.length > 0) - (b.again.length > 0) || b.score - a.score);
   const usedCount = {};
   for (const x of allDoneSets()) usedCount[x.ex.id] = (usedCount[x.ex.id] || 0) + 1;
-  const exSuggest = [];
+  const exSuggest = [], restNow = workedYesterday(day);
   for (const g of gaps) {
-    const cands = allEx().filter(e => canDo(e.id) && !skipped(e.id) && (e.muscles[g.m] || 0) >= 1 && Object.entries(e.muscles).every(([m, w]) => w < .75 || readiness(fatNow[m]) !== "fat"));
+    const cands = allEx().filter(e => canDo(e.id) && !skipped(e.id) && (e.muscles[g.m] || 0) >= 1 && !hitsWorked(e.id, restNow).length && Object.entries(e.muscles).every(([m, w]) => w < .75 || readiness(fatNow[m]) !== "fat"));
     cands.sort((a, b) => isFav(b.id) - isFav(a.id) || (usedCount[b.id] || 0) - (usedCount[a.id] || 0));
     const pick = cands.find(c => !exSuggest.includes(c));
     if (pick) exSuggest.push(pick);

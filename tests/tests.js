@@ -732,6 +732,29 @@ function run() {
     sessions: { ...oldLifts, ...lowerY, ...session(ago(2), entry("db_bench", 40, 8)), ...session(today, entry("db_row", 40, 8)) }, routines: lowerUpper, settings: { ...rGear, week: { lifts: 5, cardio: 0, cardioMin: 0 } } }, () => {
     ok(coach(today).msgs.some(m => m.t.includes("day off lifting") && m.t.includes("third")), "no warning");
   }));
+  // Two light chest days running: no single day is "hard", but a third would be three in a row
+  const chest2 = { ...oldLifts, ...session(ago(2), entry("db_bench", 40, 8)), ...session(ago(1), entry("pushup", 0, 12, "solid", 2)) };
+  const fullR = { full: { id: "full", name: "Full", items: [{ ex: "goblet", sets: 3, r: 8 }, { ex: "db_bench", sets: 3, r: 8 }, { ex: "db_row", sets: 3, r: 8 }] } };
+  const threeInRow = c => c.msgs.some(m => m.t.includes("three days in a row"));
+  test("streak: starting a routine leaves out a muscle trained the last two days", () => scene({ sessions: chest2, routines: fullR, settings: dbGear }, () => {
+    const a = adaptRoutine(S.routines.full, today);
+    eq(a.items.filter(x => (exById(x.ex).muscles.chest || 0) >= 1).map(x => x.ex), []); ok(a.items.some(x => x.ex === "goblet") && a.items.some(x => x.ex === "db_row"), "kept the rest");
+    ok(a.changes.some(c => c.includes("Left out") && c.includes("last two days")), a.changes.join(" | "));
+  }));
+  test("streak: a routine it would gut stays whole", () => scene({ sessions: chest2, routines: { p: { id: "p", name: "Push", items: [{ ex: "db_bench", sets: 3, r: 8 }, { ex: "db_fly", sets: 2, r: 10 }, { ex: "goblet", sets: 2, r: 8 }] } }, settings: dbGear }, () => {
+    const a = adaptRoutine(S.routines.p, today); ok(["db_bench", "db_fly", "goblet"].every(id => a.items.some(x => x.ex === id)), a.items.map(x => x.ex).join());
+  }));
+  test("streak: the coach never warns about the session it built or adapted", () => {
+    const items = scene({ sessions: chest2, routines: fullR, settings: dbGear }, () => [buildSession(today).items, adaptRoutine(S.routines.full, today).items]);
+    for (const its of items) {
+      ok(!its.some(x => (exById(x.ex).muscles.chest || 0) >= 1), its.map(x => x.ex).join());
+      scene({ sessions: { ...chest2, ...session(today, ...its.map(x => entry(x.ex, 20, x.r, "solid", x.sets))) }, routines: fullR, settings: dbGear }, () => ok(!threeInRow(coach(today)), "warned about its own suggestion"));
+    }
+  });
+  test("streak: pressing anyway still gets the warning, and the add list cautions", () => {
+    scene({ sessions: { ...chest2, ...session(today, entry("db_bench", 40, 8)) }, routines: fullR, settings: dbGear }, () => ok(threeInRow(coach(today)), "no warning"));
+    scene({ sessions: chest2, settings: dbGear }, () => { const v = exerciseAdvice("db_bench", today, adviceCtx(today)); ok(v.lvl >= 1 && v.reasons.some(r => r.includes("last two days")), v.reasons.join()); });
+  });
   test("b2b: Something else ranks yesterday's routine last, never Best fit", () => scene({ sessions: { ...oldLifts, ...lowerY }, routines: lowerUpper, settings: rGear }, () => {
     const rs = coach(today).routineScores; eq(rs[0].r.id, "upper"); eq(rs[rs.length - 1].r.id, "lower"); ok(rs[rs.length - 1].again.length, "not flagged");
   }));

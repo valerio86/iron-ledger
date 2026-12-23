@@ -1712,6 +1712,7 @@ function planDay(day) {
         : tr.hrvDown || tr.rhrUp ? "Lift as planned, but hold your weights. No PR attempts while HRV is below your usual."
         : liftedYest ? "Second lifting day running: stop each set 2–3 reps short of failure, so you recover in time for the next one."
         : h.readiness >= 75 ? "You're well recovered. Good day to push the top of your rep ranges." : "" };
+      p.noteReady = !dl && (low || (h.readiness >= 75 && /^You're well recovered/.test(p.note)));   // the note only repeats what the readiness line says
       if (liftedYest) p.b2b = true;
       p.trim = dl ? null : trimReason(day);
       const add = addonFor(); if (add) p.addon = add;
@@ -2154,9 +2155,9 @@ function coach(day) {
   const F = fuel(day);
   if (F.nudge && isToday) {
     const more = F.nudge.delta > 0, ideas = fuelPick(more ? MORE_FOOD : LESS_FOOD, day);
-    if (F.status === "waist") msgs.push({ k: "ask", lvl: "info", t: `<b>Trim about ${Math.abs(F.nudge.delta)} kcal a day.</b> Weight is on target (${fmtRate(F.tr.perWk)}), but your waist is up about ${fmtTapeDelta(F.waist.perMo)} a month over ${F.waist.n} measurements. On a lean bulk it should stay close to flat, so some of the gain is going to fat. For example: ${ideas.join(", or ")}. ${srcBtn("tape")}
+    if (F.status === "waist") msgs.push({ k: "ask", tell: true, lvl: "info", t: `<b>Trim about ${Math.abs(F.nudge.delta)} kcal a day.</b> Weight is on target (${fmtRate(F.tr.perWk)}), but your waist is up about ${fmtTapeDelta(F.waist.perMo)} a month over ${F.waist.n} measurements. On a lean bulk it should stay close to flat, so some of the gain is going to fat. For example: ${ideas.join(", or ")}. ${srcBtn("tape")}
       <div class="swaps"><button class="chipbtn" data-act="fuelack" data-n="${F.nudge.delta}">Got it</button></div>` });
-    else msgs.push({ k: "ask", lvl: more ? "warn" : "info", t: `<b>${more ? "Eat" : "Trim"} about ${Math.abs(F.nudge.delta)} kcal${more ? " more" : ""} a day.</b> Weight is ${fmtRate(F.tr.perWk)} over the last ${F.tr.span} days; a ${F.G.n.toLowerCase()} aims for ${F.G.r} lb/week${F.status === "high" && F.N.goal === "bulk" ? ", and faster than that is mostly fat" : ""}. For example: ${ideas.join(", or ")}. Keep it up for 2 weeks and the next check will show whether it worked.
+    else msgs.push({ k: "ask", tell: true, lvl: more ? "warn" : "info", t: `<b>${more ? "Eat" : "Trim"} about ${Math.abs(F.nudge.delta)} kcal${more ? " more" : ""} a day.</b> Weight is ${fmtRate(F.tr.perWk)} over the last ${F.tr.span} days; a ${F.G.n.toLowerCase()} aims for ${F.G.r} lb/week${F.status === "high" && F.N.goal === "bulk" ? ", and faster than that is mostly fat" : ""}. For example: ${ideas.join(", or ")}. Keep it up for 2 weeks and the next check will show whether it worked.
       <div class="swaps"><button class="chipbtn" data-act="fuelack" data-n="${F.nudge.delta}">Got it</button></div>` });
   } else if (F.recent < 4 && Object.values(S.health).some(x => x.weightLb))
     msgs.push({ k: "week", id: "weighins", lvl: "info", t: `Only <b>${F.recent} weigh-in${F.recent === 1 ? "" : "s"}</b> in the last 2 weeks. The food advice runs on your weight trend, so step on the scale most mornings (after the bathroom, before eating or drinking).` });
@@ -2170,8 +2171,8 @@ function coach(day) {
   const h = healthOn(day);
   if (h) {
     if (h.readiness != null) {
-      if (h.readiness < 25) msgs.push({ k: "today", lvl: "bad", t: `Garmin readiness is <b>${h.readiness}</b> (poor)${h.sleepScore ? `, sleep ${h.sleepScore}` : ""}. Make today light: technique work, mobility, or rest.` });
-      else if (h.readiness < 50) msgs.push({ k: "today", lvl: "warn", t: `Garmin readiness is <b>${h.readiness}</b> (low). Train, but skip grinders and drop a set from each lift.` });
+      if (h.readiness < 25) msgs.push({ k: "today", id: "readiness", lvl: "bad", t: `Garmin readiness is <b>${h.readiness}</b> (poor)${h.sleepScore ? `, sleep ${h.sleepScore}` : ""}. Make today light: technique work, mobility, or rest.` });
+      else if (h.readiness < 50) msgs.push({ k: "today", id: "readiness", lvl: "warn", t: `Garmin readiness is <b>${h.readiness}</b> (low). Train, but skip grinders and drop a set from each lift.` });
       else if (h.readiness >= 75 && !dl) msgs.push({ k: "echo", lvl: "good", t: `Garmin readiness is <b>${h.readiness}</b>. Good day to push for a PR.` });
     } else {
       if (h.sleepScore != null && h.sleepScore < 60) msgs.push({ k: "today", lvl: "warn", t: `Sleep score <b>${h.sleepScore}</b>. Keep the effort moderate today.` });
@@ -2298,7 +2299,6 @@ function coach(day) {
 const $ = s => document.querySelector(s);
 function render() {
   document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-selected", String(b.id === "tab-" + S.tab)));
-  $("#open-settings").setAttribute("aria-pressed", String(S.tab === "settings"));
   $("#banner").innerHTML = S.mode === "demo"
     ? `<div class="banner"><b>Example data.</b> This browser won't let the app save (private browsing?), so it shows three made-up weeks. Nothing here is saved.</div>`
     : S.mode === "readonly" ? `<div class="banner"><b>Read-only.</b> You can look, but changes won't be saved.</div>`
@@ -2306,7 +2306,7 @@ function render() {
       ? `<div class="banner"><b>${errsNew()} new error report${errsNew() === 1 ? "" : "s"}.</b> Something broke on a device using the app. <button class="linkbtn" data-act="err-open">See them</button></div>` : "";
   const v = $("#view");
   if (S.mode === "loading") { v.innerHTML = `<p class="muted">Loading your log…</p>`; return; }
-  const setup = needsSetup(); $("nav.tabs").hidden = setup; $("#open-settings").hidden = setup;
+  const setup = needsSetup(); $("nav.tabs").hidden = setup;
   if (setup) { v.innerHTML = renderSetup(); return; }
   const focus = document.activeElement?.id, selStart = document.activeElement?.selectionStart;
   v.innerHTML = S.tab === "today" ? renderToday() : S.tab === "week" ? renderWeek() : S.tab === "progress" ? renderProgress() : renderSettings();
@@ -2362,9 +2362,11 @@ const TIPS = {
   plan: "This is today's suggestion. The coach picks lift, cardio or rest from your last 7 days and how recovered you are. Tap <b>Start</b> to load the sets, or <b>Something else</b> for every other option.",
   tick: "Set the weight and reps, then tap <b>✓</b> when the set is done. Only ticked sets count. Tap any exercise to open it; open ones stay open, so you can alternate between two.",
   swap: "Tap <b>⇄</b> next to an exercise to swap it. <b>Today</b> is a one-off. You can also set it aside until your next deload, or for good. Your order inside each movement is under Setup → Exercises.",
-  coach: "Questions from the coach show up here, one at a time. Its notes on your week are on the <b>Week</b> tab.",
+  coach: "Questions and suggestions from the coach show up here, one at a time. Its notes on your week are on the <b>Week</b> tab.",
 };
 const tip = k => (S.settings.tipsSeen || []).includes(k) ? "" : `<div class="ftip" role="note"><div>${TIPS[k]}</div><button class="linkbtn" data-act="tipok" data-k="${k}">Got it</button></div>`;
+// Setup's door: sits at the end of the title row on Today, Week and Progress
+const gearBtn = `<button class="iconbtn gear" data-act="opensetup" type="button" aria-label="Setup"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`;
 // A details element whose open state survives re-renders (S.open, keyed by id)
 const fold = (id, summary, body, cls = "") => `<details class="fold ${cls}" id="${id}" ${S.open[id] ? "open" : ""}><summary>${summary}</summary>${body}</details>`;
 const MSG_RANK = { bad: 0, warn: 1, good: 2, info: 3 };
@@ -2560,11 +2562,12 @@ function readinessRing(h, hrvLow, lw) {
   </div>`;
 }
 // Your body in one row: readiness ring, a small map, a word, any joint above its usual load, your note. Tap for the full picture.
-function bodyStrip(c, day) {
+// `ring` false leaves readiness out, for when the plan card above already says it
+function bodyStrip(c, day, withRing = true) {
   const h = healthOn(day), s = S.sessions[day], note = (s?.note || "").trim(), jr = jointRatios(day);
   const count = l => Object.keys(MUSCLES).filter(m => readiness(c.fatNow[m]) === l).length, fat = count("fat"), rec = count("rec");
   const mus = fat ? `${fat} muscle${fat > 1 ? "s" : ""} fatigued${rec ? `, ${rec} recovering` : ""}` : rec ? `${rec} muscle${rec > 1 ? "s" : ""} recovering` : "Muscles fresh";
-  const ring = h?.readiness != null ? ringParts(h) : null;
+  const ring = withRing && h?.readiness != null ? ringParts(h) : null;
   const issues = adviceCtx(day).issues;
   const chips = `${jointChips(jr, null, false)}${issues.map(i => `<span class="pill ${i.sev >= 3 ? "bad" : i.sev >= 2 ? "warn" : "neutral"}">${esc(issueLabel(i))}</span>`).join("")}`;
   return `<button class="bstrip" data-act="bodysheet" aria-label="Your body: ${ring ? `readiness ${ring.v}, ${ring.word.toLowerCase()}. ` : ""}${mus}. Open details">
@@ -2600,10 +2603,30 @@ function openBody(focusNote) {
         ${todayIssues.map(i => `<span class="pill ${i.sev >= 3 ? "bad" : i.sev >= 2 ? "warn" : "neutral"}">${esc(issueLabel(i))}<button class="chipx" data-act="dismississue" data-k="${esc(i.k)}" aria-label="Not an issue: ${esc(issueLabel(i))}">×</button></span>`).join("")}
         ${carried.map(i => `<span class="pill ${i.sev >= 3 ? "bad" : i.sev >= 2 ? "warn" : "neutral"}">${esc(issueLabel(i))} <span class="muted">(${fmtDay(i.day, { weekday: "short" })})</span><button class="chipx ok" data-act="resolveissue" data-k="${esc(i.k)}" aria-label="Better now: ${esc(issueLabel(i))}">Better ✓</button></span>`).join("")}
       </div>` : ""}
-    </div></div>`;
+    </div>
+    ${recoveryTable(day)}</div>`;
   setLayer("#sheet", sheetHtml(`Your body · ${day === dayKey(new Date()) ? "today" : fmtDay(day)}`, body, `data-live="body"`));
   S.liveSheet = () => { if ($("#sheet [data-live=body]")) openBody(); else S.liveSheet = null; };
   if (focusNote) $("#daynote")?.focus();
+}
+// Readiness on the plan card: the score and what it changes today, in one line
+function readyLine(day, p) {
+  const h = healthOn(day); if (h?.readiness == null) return "";
+  const { lvl, word, svg } = ringParts(h), lift = p.kind === "lift", v = h.readiness;
+  const effect = p.kind === "done" || p.kind === "rest" ? "" : v < 25 ? (lift ? "keep it light, technique only" : "keep it very easy") : v < 50 ? (lift ? (p.trim ? "one set fewer, skip grinders" : "skip grinders") : "keep it easy")
+    : v >= 75 && p.noteReady ? "push the top of your rep ranges" : "";
+  return `<div class="readyline">${svg}<span><b class="${lvl}">${word} readiness</b>${effect ? `: ${effect}` : ""}</span></div>`;
+}
+// The last 7 mornings from Garmin, up to `day`
+function recoveryTable(day) {
+  const has = x => ["readiness", "sleepScore", "hrv", "bodyBatteryWake", "bodyBatteryHigh", "restingHr"].some(k => x[k] != null);
+  const ks = Object.keys(S.health).filter(k => k <= day && k > addDays(day, -7) && has(S.health[k])).sort().reverse(), g = S.conn.garmin;
+  if (!ks.length) return "";
+  const rows = ks.map(k => { const x = S.health[k];
+    return `<tr><td>${fmtDay(k, { weekday: "short", day: "numeric" })}</td><td>${x.readiness ?? "—"}</td><td>${x.sleepScore ?? "—"}</td><td>${x.hrv ?? "—"}</td><td>${x.bodyBatteryWake ?? x.bodyBatteryHigh ?? "—"}</td><td>${x.restingHr ?? "—"}</td></tr>`; }).join("");
+  return `<div class="label">Last 7 mornings (Garmin)</div>
+    <div style="overflow-x:auto"><table class="vt"><thead><tr><th>Day</th><th>Ready</th><th>Sleep</th><th>HRV</th><th>Battery</th><th>RHR</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${g.at ? `<p class="small muted" style="margin:0">Synced ${new Date(g.at).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}.</p>` : ""}`;
 }
 // One door for everything you might log that isn't a set
 function openLog() {
@@ -2644,7 +2667,8 @@ function weekNotes(c, day) {
 function askCard(asks) {
   if (!asks.length) return "";
   const n = asks.length, i = (S.askI || 0) % n;
-  return `<div class="coach ask" aria-label="Coach asks"><div class="head"><span class="label">Coach asks${n > 1 ? ` · ${i + 1} of ${n}` : ""}</span>${n > 1 ? `<button class="linkbtn" data-act="asknext">Next ›</button>` : ""}</div>${msgRow(asks[i])}</div>`;
+  const says = asks[i].tell ? "Coach suggests" : "Coach asks";   // advice you can only acknowledge isn't a question
+  return `<div class="coach ask" aria-label="${says}"><div class="head"><span class="label">${says}${n > 1 ? ` · ${i + 1} of ${n}` : ""}</span>${n > 1 ? `<button class="linkbtn" data-act="asknext">Next ›</button>` : ""}</div>${msgRow(asks[i])}</div>`;
 }
 
 function renderToday() {
@@ -2670,13 +2694,13 @@ function renderToday() {
   let weekLine = "";
   if (day === today && phase !== "workout") {
     const R = weekReview(today), n = weekNotes(c, today).length;
-    weekLine = `<button class="weekline" data-act="tab" data-v="week"><span>Lifts <b class="num">${R.lifts}/${R.liftsT}</b> · Cardio <b class="num">${R.mins}/${R.minsT}</b> min${n ? ` · <b>${n} note${n > 1 ? "s" : ""}</b>` : ""}</span><span class="chev" aria-hidden="true">›</span></button>`;
+    weekLine = `<button class="weekline" data-act="tab" data-v="week"><span>Last 7 days: lifts <b class="num">${R.lifts}/${R.liftsT}</b> · cardio <b class="num">${R.mins}/${R.minsT}</b>′${n ? ` · <b>${n} note${n > 1 ? "s" : ""}</b>` : ""}</span><span class="chev" aria-hidden="true">›</span></button>`;
   }
   const head = `
     <div class="daynav">
-      <div class="d"><div class="big">${rel}</div><div class="small muted">${fmtDay(day, { weekday: "short", month: "long", day: "numeric", year: "numeric" })}${status ? ` · ${status}` : ""}</div></div>
+      <div class="d"><h1 class="big">${rel}</h1><div class="small muted">${fmtDay(day, { weekday: "short", month: "short", day: "numeric", ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }) })}${status ? ` · ${status}` : ""}</div></div>
       ${day !== today ? `<button class="chipbtn primary" data-act="gotoday">Today</button>` : ""}
-      <button class="chipbtn" data-act="logsheet">+ Log</button>
+      <button class="chipbtn" data-act="logsheet">+ Log</button>${gearBtn}
     </div>
     ${renderWeekStrip(day, today, weekK, weekP)}${weekLine}`;
   const actx = adviceCtx(day);
@@ -2686,35 +2710,38 @@ function renderToday() {
 
   if (phase === "plan") {
     const adapt = p.kind === "lift" ? adaptRoutine(p.routine, day) : null;
-    const lessOne = !adapt?.deload && trimReason(day);   // Start loads one set fewer on a lighter day
-    const planEx = adapt ? applyPre(adapt.items, day).map(it => { const n = exById(it.ex).name, sets = lessOne ? Math.max(1, it.sets - 1) : it.sets;
-      return `<div class="pxrow"><span class="nm">${esc(n)}${it.from ? ` <span class="small muted">· swapped</span>` : ""}</span><span class="small muted num">${sets}×${it.r}${it.rHi && it.rHi !== it.r ? "–" + it.rHi : ""}${exById(it.ex).kind === "time" ? "s" : ""}</span>
+    const trim = adapt && !adapt.deload && trimReason(day);   // Start loads one set fewer on a lighter day
+    const planEx = adapt ? applyPre(adapt.items, day).map(it => { const n = exById(it.ex).name, st = startNumbers(it, day, adapt.deload, trim), range = !adapt.deload && it.rHi && it.rHi !== it.r;
+      return `<div class="pxrow"><span class="nm">${esc(n)}${it.from ? ` <span class="small muted">· swapped</span>` : ""}</span><span class="small muted num">${st.n}×${range ? `${it.r}–${it.rHi}` : st.r}${exById(it.ex).kind === "time" ? "s" : ""}</span>
         <button class="linkbtn" data-act="swapsheet" data-pre="${esc(it.ex)}" data-orig="${esc(it.from || it.ex)}" data-rid="${esc(p.routine.id)}" aria-label="Swap ${esc(n)}">⇄</button></div>`; }).join("") : "";
     const main = adapt ? `<button class="btn primary big" data-act="routine" data-id="${esc(p.routine.id)}">▶ Start${adapt.changes.length ? " (adjusted)" : p.trim ? " (lighter)" : ""}</button>`
       : p.kind === "cardio" ? `<button class="btn primary big" data-act="cl-open">+ Log cardio</button>` : "";
-    // One line of reason on the card; the full list, today's adjustments and the coach's other notes for today sit behind "Why?"
-    const why1 = p.why[1] || p.why[0] || "", reason = why1 ? why1[0].toUpperCase() + why1.slice(1) : "How the coach chose this";
+    // The reasons, today's adjustments and the coach's other notes for today sit behind "Why this?"
     const more = `<div class="plan-more">
       ${adapt?.changes.length ? `<div class="adapt"><div class="label">Adjusted for today</div><ul>${adapt.changes.map(x => `<li>${x}</li>`).join("")}</ul></div>` : ""}
       ${adapt?.careLine ? `<ul class="why"><li>${adapt.careLine} ${srcBtn("tendon")}</li></ul>` : ""}
       <ul class="why">${p.why.map(w => `<li>${w}</li>`).join("")}</ul>
       ${also.length ? `<div class="msgs">${also.map(msgRow).join("")}</div>` : ""}</div>`;
-    return `${head}${p.kind === "lift" ? tip("plan") || tip("swap") : ""}
-    ${bodyStrip(c, day)}
+    // The plan and its button come first; your body, the coach's question and food sit below. The readiness line replaces the coach's readiness caution.
+    const ready = readyLine(day, p), warn = cautions.filter(m => !(ready && m.id === "readiness")), body = more.replace(/<[^>]+>/g, "").trim();
+    return `${head}
     <div class="coach" aria-label="Plan">
-      ${cautions.length ? `<div class="msgs">${cautions.map(msgRow).join("")}</div>` : ""}
-      <div class="today-plan">
+      ${warn.length ? `<div class="msgs">${warn.map(msgRow).join("")}</div>` : ""}
+      <div class="today-plan ${warn.length ? "" : "first"}">
         ${p.kind === "done" ? `<div class="label">✓ Done</div>` : `<div class="label">${day === today ? "Suggested today" : "Suggested for this day"} <span class="pill ${KIND[p.kind][1]}">${KIND[p.kind][0]}</span>${deloadOn(day) ? ` <span class="pill neutral">Deload</span>` : ""}</div>`}
         <div class="pt">${esc(p.cardio ? p.cardio.name : p.title)}</div>
-        ${p.cardio ? `<div class="small num">${p.cardio.mins}′${p.cardio.re ? ` · effort ${p.cardio.re}` : ""}${p.cardio.z2 ? ` · Zone 2 ${p.cardio.z2}′` : ""}${isZ2Walk(p.cardio) ? " · counts as a Zone 2 session" : ""}</div>` : p.note ? `<div class="small">${esc(p.note)}</div>` : ""}
+        ${p.cardio ? `<div class="small num">${p.cardio.mins}′${p.cardio.re ? ` · effort ${p.cardio.re}` : ""}${p.cardio.z2 ? ` · Zone 2 ${p.cardio.z2}′` : ""}${isZ2Walk(p.cardio) ? " · counts as a Zone 2 session" : ""}</div>` : p.note && !(ready && p.noteReady) ? `<div class="small">${esc(p.note)}</div>` : ""}
+        ${ready}
         ${p.kind === "rest" && /mobility/i.test(p.title) ? mobilityFold(day) : ""}
-        ${fold("plan-fold", `<span class="reason">${reason}.</span> <span class="whyl">Why?</span>`, more, "whyfold")}
         ${planEx || addonRow ? `<div class="planex">${planEx}${addonRow}</div>` : ""}
         <div class="suggest startrow">${main}${p.kind !== "done" ? `<button class="btn big" data-act="elsesheet">Something else</button>` : `<button class="btn" data-act="openadd">+ Add exercise</button>`}</div>
+        ${body ? fold("plan-fold", `<span class="whyl">Why this?</span>`, more, "whyfold") : ""}
       </div>
-      ${fuelLine(day, p)}
     </div>
-    ${askCard(asks) ? tip("coach") + askCard(asks) : ""}`;
+    ${p.kind === "lift" ? tip("plan") || tip("swap") : ""}
+    ${bodyStrip(c, day, !ready)}
+    ${askCard(asks) ? tip("coach") + askCard(asks) : ""}
+    <div class="coach">${fuelLine(day, p)}</div>`;
   }
 
   const ts = (s.entries || []).flatMap(e => doneSets(e).map(x => x.t)).filter(Boolean).sort((a, b) => a - b);
@@ -2933,9 +2960,9 @@ function renderWeek() {
   const wk = { ...WEEK_DEFAULT, ...(S.settings.week || {}) }, R = weekReview(end), start = firstDay();
   const md = k => fmtDay(k, { month: "short", day: "numeric" });
   const head = `<div class="daynav">
-      <div class="d"><div class="big">${cur ? "Week" : `Week to ${md(end)}`}</div><div class="small muted">${cur ? "Last 7 days and what's next" : `${md(from)} – ${md(end)}`}${R.deload ? ` · <span class="pill neutral">Deload</span>` : ""}</div></div>
-      <button class="chipbtn" data-act="weekpage" data-d="1" ${start && start < from ? "" : "disabled"}>‹ Earlier</button>
-      ${off ? `<button class="chipbtn" data-act="weekpage" data-d="-1">Later ›</button>` : ""}
+      <div class="d"><h1 class="big">${cur ? "Week" : `Week to ${md(end)}`}</h1><div class="small muted">${cur ? "Last 7 days and what's next" : `${md(from)} – ${md(end)}`}${R.deload ? ` · <span class="pill neutral">Deload</span>` : ""}</div></div>
+      <button class="chipbtn" data-act="weekpage" data-d="1" ${start && start < from ? "" : "disabled"} aria-label="Earlier week">${off ? "‹" : "‹ Earlier"}</button>
+      ${off ? `<button class="chipbtn" data-act="weekpage" data-d="-1" aria-label="Later week">›</button>` : ""}${gearBtn}
     </div>`;
   const meters = `<div class="wmeters">${[["Lifts", R.lifts, wk.lifts], ["Cardio", cardioOn(from, end).length, wk.cardio], ["Minutes", R.mins, wk.cardioMin]].map(([n, v, g]) => `
       <div class="wm"><div class="label">${n}</div><div class="num"><b>${v}</b> / ${g}</div><div class="wbar"><i style="width:${Math.min(100, g ? v / g * 100 : 0)}%"></i></div></div>`).join("")}</div>
@@ -3050,27 +3077,27 @@ function renderProgress() {
   const st = { ok: ["good", "On track"], low: ["warn", "Below target"], high: ["warn", "Above target"], unknown: ["neutral", "Need more weigh-ins"], settling: ["neutral", "Too soon to judge"], waist: ["warn", "Waist rising"] }[F.status];
   const body = wts.length ? `<div class="pv">${F.status !== "unknown" ? `<b class="num">${fmtRate(F.tr.perWk)}</b> ` : ""}<span class="pill ${st[0]}">${st[1]}</span> <span class="small muted">${esc(F.G.n.toLowerCase())}, goal ${F.G.r} lb/wk</span></div>
       <div class="plift"><span class="nm num">${fmtW(wts[wts.length - 1])}</span>${spark(wts)}<span class="small muted">8 wk</span></div>${waistLine}`
-    : `<div class="pv muted">${Object.keys(S.health).length ? "No weigh-ins yet. Log one from + Log on Today." : "Weight, body fat and recovery show up here once you log a weigh-in or connect Garmin."}</div>`;
+    : `<div class="pv muted">${Object.keys(S.health).length ? "No weigh-ins yet. Log one from + Log on Today." : "Weight and body fat show up here once you log a weigh-in or connect Garmin."}</div>`;
   // Volume: this week's working sets against your usual
   const L = weeklyLoad(today);
   const volume = `<div class="pv"><b class="num">${L.acute.toFixed(0)}</b> sets this week <span class="pill ${L.cls}">${L.txt}</span>${L.chronic ? ` <span class="small muted">usual ${L.chronic.toFixed(0)}</span>` : ""}</div>
       <div class="plift"><span class="nm small muted">Working sets a week</span>${sparkBars(L.weeks.map(w => w.v))}<span class="small muted">10 wk</span></div>`;
   const card = (k, n, inner) => `<button class="pcard" data-act="progpage" data-v="${k}"><span class="ph"><span class="pt">${n}</span><span class="chev" aria-hidden="true">›</span></span>${inner}</button>`;
-  return `<div class="daynav"><div class="d"><div class="big">Progress</div><div class="small muted">Over weeks and months</div></div></div>
+  return `<div class="daynav"><div class="d"><h1 class="big">Progress</h1><div class="small muted">Over weeks and months</div></div>${gearBtn}</div>
     ${card("strength", "Strength", strength)}${card("body", "Body", body)}${card("volume", "Volume", volume)}`;
 }
-// Strength: the levels chart, then every lift with its trend. Tap a lift for its charts.
+// Strength: every lift with its trend (tap one for its charts), then the levels chart and tests.
 function renderStrength(today) {
   const { ids } = loggedLifts();
   if (!ids.length) return `<section class="block"><h2>Strength</h2><div class="empty"><b>No finished sets yet.</b><span class="small">Once you tick off a few sets, this page shows your strength estimate for each lift and how it's moving.</span></div></section>`;
   const rows = ids.map(id => { const t = liftTrend(id, today); if (!t) return "";
     return `<button class="liftrow" data-act="progpage" data-v="lift:${esc(id)}"><span class="l"><b>${esc(t.ex.name)}</b><span class="small muted num">${t.fmt(t.last.score)} ${t.unitTxt}${t.ex.kind === "weight" ? " est. max" : ""}</span></span>${spark(t.hl.slice(-12).map(r => r.score))}<span class="num small tr ${t.trend?.cls || ""}">${t.trend ? `${t.trend.arrow} ${t.trend.pct}%` : "—"}</span><span class="chev" aria-hidden="true">›</span></button>`; }).join("");
-  return `${renderLevels(today)}${renderTests(today)}
-    <section class="block">
+  return `<section class="block">
       <h2>Your lifts</h2>
       <p class="small muted" style="margin:0">Latest session against four weeks ago. Deload sessions are left out.</p>
       <div class="lifts">${rows}</div>
-    </section>`;
+    </section>
+    ${renderLevels(today)}${renderTests(today)}`;
 }
 function renderLift(id, today) {
   const t = liftTrend(id, today);
@@ -3343,11 +3370,9 @@ function renderBody() {
   if (wts.length) S._bodyCharts.push(["chart-wt", { pts: wts, fmt: v => toDisp(v), unit: unit() }]);
   if (fat.length) S._bodyCharts.push(["chart-fat", { pts: fat, fmt: v => v.toFixed(1), unit: "%" }]);
   const navy = navySeries(today), navyNow = navy.length ? navy[navy.length - 1] : null;
-  const rows = ks.slice(-7).reverse().map(k => { const x = S.health[k];
-    return `<tr><td>${fmtDay(k, { weekday: "short", day: "numeric" })}</td><td>${x.readiness ?? "—"}</td><td>${x.sleepScore ?? "—"}</td><td>${x.hrv ?? "—"}</td><td>${x.bodyBatteryWake ?? x.bodyBatteryHigh ?? "—"}</td><td>${x.restingHr ?? "—"}</td></tr>`; }).join("");
   return `
     <section class="block">
-      <h2>Body &amp; recovery</h2>
+      <h2>Body</h2>
       <div class="statrow">
         <div class="stat"><div class="label">Weight · 7d avg</div><div class="v">${w7 ? toDisp(w7) : "—"}<span class="small muted"> ${unit()}</span></div></div>
         <div class="stat"><div class="label">vs prior 4 wk</div><div class="v">${w7 && w28 ? `${w7 >= w28 ? "+" : "−"}${toDisp(Math.abs(w7 - w28))}` : "—"}</div></div>
@@ -3358,9 +3383,6 @@ function renderBody() {
       ${renderTape(today)}
       ${fat.length ? `<div class="label">Body fat % · scale</div><div class="chart" id="chart-fat"></div>
       <p class="small muted" style="margin:0">The scale estimates fat from how easily a small current passes through you, which mostly tracks how much water you're holding. Day to day it can swing more than it moves in a month, so read the trend, and trust the tape more. ${srcBtn("tape")}</p>` : ""}
-      <div class="label">Last 7 mornings (Garmin)</div>
-      <div style="overflow-x:auto"><table class="vt"><thead><tr><th>Day</th><th>Ready</th><th>Sleep</th><th>HRV</th><th>Battery</th><th>RHR</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="small muted" style="margin:0">Synced ${g.at ? new Date(g.at).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }) : "—"}.</p>
     </section>`;
 }
 // Measurements on Body: latest of each with its 4-week change, the reading, then the waist and tape body-fat charts
@@ -3518,7 +3540,7 @@ function renderSettings() {
     const F = fuel(t), skipN = Object.keys(prefs().skip).length, can = allEx().filter(e => canDo(e.id)).length;
     const conn = [["strava", "Strava"], ["garmin", "Garmin"]].map(([k, n]) => `${n} ${S.conn[k].st === "ok" ? "✓" : S.conn[k].st === "loading" ? "…" : "off"}`).join(" · ");
     const row = (k, n, v) => `<button class="row nav" data-act="setuppage" data-v="${k}"><span class="l"><b>${n}</b><span class="small muted val">${v}</span></span><span class="chev" aria-hidden="true">›</span></button>`;
-    return `<div class="daynav"><div class="d"><div class="big">Setup</div><div class="small muted">What the coach plans from, and the app's own settings</div></div><button class="chipbtn primary" data-act="setupdone">Done</button></div>
+    return `<div class="daynav"><div class="d"><h1 class="big">Setup</h1><div class="small muted">What the coach plans from, and the app's own settings</div></div><button class="chipbtn primary" data-act="setupdone">Done</button></div>
     <section class="block">
       <h2>Your training</h2>
       <div class="list">
@@ -4069,6 +4091,16 @@ function newEntry(exId, day) {
 }
 // Replace an entry on this day with another exercise, keeping its rep range when the kind matches
 // Swaps made on the plan card before Start (session.pre = { planned exercise: swap }), for this day only
+// What Start loads for one planned exercise. The plan card shows these same numbers.
+function startNumbers(it, day, dl, trim) {
+  const p = progression(it.ex, day), ex = exById(it.ex), top = p?.last ? Math.max(...p.last.e.sets.map(x => x.w || 0)) : (it.w || 0);
+  const dp = dl && deloadPlan(it.ex, day, it.sets, it.r);
+  if (dp) return { n: dp.n, w: dp.w, r: dp.r, dp };
+  // carry last session's reps forward inside the range; start new lifts at the bottom (and always in a deload)
+  const lastR = p?.last ? Math.max(...p.last.e.sets.map(x => x.r || 0)) : it.r;
+  return { n: trim ? Math.max(1, it.sets - 1) : it.sets, w: dl && ex.kind === "weight" ? deloadWeight(top, ex.inc) : top,
+    r: dl ? it.r : p?.capped ? p.nextR : p?.resetReps ? it.r : Math.min(it.rHi || lastR, Math.max(it.r, lastR)) };
+}
 function applyPre(items, day) {
   const pre = S.sessions[day]?.pre || {};
   return items.map(it => {
@@ -4120,6 +4152,7 @@ document.addEventListener("click", async ev => {
     case "bodysel": S.bodySel = S.bodySel === b.dataset.k ? null : b.dataset.k; render(); break;
     // Getting around: tabs, Setup and Progress pages, earlier weeks
     case "tab": S.tab = b.dataset.v; S.weekOff = 0; render(); window.scrollTo(0, 0); break;
+    case "opensetup": if (S.tab !== "settings") S.prevTab = S.tab; S.tab = "settings"; S.setupPage = null; closeSheet(true); render(); window.scrollTo(0, 0); break;
     case "setuppage": S.setupPage = b.dataset.v; S.confirmDel = null; render(); window.scrollTo(0, 0); break;
     case "setupback": S.setupPage = null; render(); window.scrollTo(0, 0); break;
     case "setupdone": S.tab = S.prevTab || "today"; S.setupPage = null; render(); window.scrollTo(0, 0); break;
@@ -4206,15 +4239,8 @@ document.addEventListener("click", async ev => {
       const r = b.dataset.id === "auto" ? buildSession(S.day) : S.routines[b.dataset.id], plan = b.dataset.raw ? { items: r.items, changes: [] } : adaptRoutine(r, S.day), dl = plan.deload;
       const trim = dl ? null : trimReason(S.day); closeSheet();
       const items = applyPre(plan.items, S.day), slots = slotsAfter(r.slots, items);
-      mutate(s => { delete s.pre; if (trim) s.trim = trim; if (dl) { s.deload = true; s.trim = "deload week"; } for (const it of items) { const e = newEntry(it.ex, S.day); const p = progression(it.ex, S.day);
-        const top = p?.last ? Math.max(...p.last.e.sets.map(x => x.w || 0)) : (it.w || 0);
-        const w = dl && exById(it.ex).kind === "weight" ? deloadWeight(top, exById(it.ex).inc) : top;
-        // carry last session's reps forward inside the range; start new lifts at the bottom (and always in a deload)
-        const lastR = p?.last ? Math.max(...p.last.e.sets.map(x => x.r || 0)) : it.r;
-        const r = dl ? it.r : p?.capped ? p.nextR : p?.resetReps ? it.r : Math.min(it.rHi || lastR, Math.max(it.r, lastR));
-        const dp = dl && deloadPlan(it.ex, S.day, it.sets, it.r);
-        e.sets = dp ? Array.from({ length: dp.n }, () => ({ w: dp.w, r: dp.r, done: false }))
-          : Array.from({ length: trim ? Math.max(1, it.sets - 1) : it.sets }, () => ({ w, r, done: false }));
+      mutate(s => { delete s.pre; if (trim) s.trim = trim; if (dl) { s.deload = true; s.trim = "deload week"; } for (const it of items) { const e = newEntry(it.ex, S.day); const { n, w, r, dp } = startNumbers(it, S.day, dl, trim);
+        e.sets = Array.from({ length: n }, () => ({ w, r, done: false }));
         if (dp) e.dl = { n: dp.n, w: dp.w, r: dp.r };
         if (it.rHi) { e.rLo = it.r; e.rHi = it.rHi; }
         if (it.care) e.care = true;
@@ -4314,7 +4340,6 @@ document.addEventListener("click", async ev => {
 });
 // A tab always opens at its top level: this week, the Progress overview
 document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => { S.tab = b.id.slice(4); S.progPage = S.setupPage = null; S.weekOff = 0; closeSheet(true); render(); window.scrollTo(0, 0); }));
-$("#open-settings").addEventListener("click", () => { if (S.tab !== "settings") S.prevTab = S.tab; S.tab = "settings"; S.setupPage = null; closeSheet(true); render(); window.scrollTo(0, 0); });
 // Whatever a tap opened or closed, keep the back gesture in step with it
 document.addEventListener("click", () => setTimeout(syncHistory, 0));
 document.addEventListener("change", ev => {

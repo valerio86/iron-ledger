@@ -163,7 +163,8 @@ function renderSetup() {
     return `<div class="list">${Object.values(rs).map(r => `<div class="row"><div class="l"><b>${esc(r.name)}</b><div class="small muted">${r.items.map(it => esc(exById(it.ex).name)).join(" · ")}</div></div></div>`).join("")}</div>`;
   })() : `<p class="small muted" style="margin:0">Log a session on the Today tab, or make a routine under Setup → Sessions.</p>`;
   return `
-    <p style="margin:4px 0 0;max-width:52ch">A lifting log with a coach that watches your weekly volume, recovery and joints, and picks what to do each day. A few questions to set it up. You can change all of it later under Setup (the gear, top right).</p>
+    <header class="top"><div class="brand"><img class="mark" src="icons/icon.svg" alt="" width="30" height="30"><h1>Iron Ledger</h1></div></header>
+    <p style="margin:4px 0 0;max-width:52ch">A lifting log with a coach that watches your weekly volume, recovery and joints, and picks what to do each day. A few questions to set it up. You can change all of it later under Setup (the gear at the top).</p>
     ${q("1 of 6", "Units", "", `<div class="suggest">${chip("ob-unit", "lb", u === "lb", "Pounds (lb)")}${chip("ob-unit", "kg", u === "kg", "Kilograms (kg)")}</div>`)}
     ${q("2 of 6", "Bodyweight", "Used for bodyweight exercises and calorie targets. Log weigh-ins later from the Today tab.",
       `<label class="eqmax" for="ob-bw"><span>Today</span><span class="stepper" style="display:inline-flex;width:auto"><input id="ob-bw" inputmode="decimal" value="${esc(d.bw)}" placeholder="${u === "kg" ? "70" : "155"}" style="width:80px"><span class="u">${u}</span></span></label>`)}

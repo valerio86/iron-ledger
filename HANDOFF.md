@@ -1,7 +1,7 @@
 # Handoff
 
 The single source of truth for what's next: open to-dos, the backlog, and what's deliberately not planned.
-Remove an item once it's done (git history keeps the record). Last updated 2026-12-18.
+Remove an item once it's done (git history keeps the record). Last updated 2026-12-23.
 
 ## Next up
 
@@ -14,7 +14,11 @@ Suggested order on 2026-12-05:
 2. **Try the 2026-12-18 additions:** eight new exercises (step-up, bent-knee calf raise, Nordic curl, weighted crunch,
    dead bug, farmer's and suitcase carries with a weight field, tibialis raise as ankle care) and Progress → Strength →
    Tests and milestones (+ Log → Tests). Checked in tests and desktop Chrome with demo data only.
-3. **Post sessions to Strava** (see Features). Parked by the user on 2026-12-05 ("keep this for later").
+3. **Try the 2026-12-23 layout (branch `today-first`, not merged):** no banner, the gear in the title row, Today with
+   the plan and Start first and readiness said once, lifts first on Strength, Garmin mornings in the body sheet.
+   Checked in tests and headless Chrome with demo data only. Next idea after it: a full-screen workout mode (no tabs,
+   strip or title row while training), suggested but not agreed.
+4. **Post sessions to Strava** (see Features). Parked by the user on 2026-12-05 ("keep this for later").
 
 Error reports are live (2026-12-05): worker redeployed with `ADMIN_UID` set, and the row shows in Setup for the
 user's account. The first GitHub Actions run passed (237 of 237).

@@ -69,9 +69,9 @@ nav.tabs button[aria-selected="true"] { color: var(--fg); border-top-color: var(
 .banner b { color: var(--warn); }
 
 /* Day nav */
-.daynav { display: flex; align-items: center; gap: 8px; margin-block: 6px 14px; }
+.daynav { display: flex; align-items: center; gap: 8px; margin-block: 14px; }
 .daynav .d { flex: 1; min-width: 0; }
-.daynav .d .big { font-family: var(--font-display); font-weight: 800; font-size: 26px; text-transform: uppercase; }
+.daynav .d .big { font-family: var(--font-display); font-weight: 800; font-size: 26px; line-height: 1.2; text-transform: uppercase; }
 .week { display: flex; align-items: stretch; gap: 2px; margin-bottom: 12px; }
 .wa { width: 24px; flex: none; border: 0; background: transparent; color: var(--muted); font-size: 20px; padding: 0; }
 .wds { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
@@ -352,7 +352,6 @@ form.custom input[type=text], form.custom select { width: 100%; border: 1px soli
 
 /* Settings gear, routine editor */
 .gear { color: var(--muted); }
-.gear[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
 .rowbtns { display: flex; align-items: center; gap: 12px; flex: none; }
 .iconbtn.sm { width: 32px; height: 32px; font-size: 15px; }
 .iconbtn:disabled { opacity: .35; }
@@ -504,8 +503,14 @@ svg.still .bmr, svg.still .bmj { cursor: inherit; }
 details.fold.whyfold > summary { font-weight: 400; color: var(--fg); font-size: 13px; padding-block: 2px; }
 details.fold.whyfold > summary::before { content: none; }
 .whyl { color: var(--accent); font-weight: 600; white-space: nowrap; }
+.today-plan { border-bottom: 0; padding-bottom: 0; }
+.today-plan.first { border-top: 0; padding-top: 0; }
+.today-plan .whyfold { margin-top: 4px; }
+.readyline { display: flex; align-items: center; gap: 10px; font-size: 14px; margin-top: 2px; }
+.readyline .ring { width: 34px; height: 34px; flex: none; }
+.readyline .warn { color: var(--warn); } .readyline .bad { color: var(--bad); } .readyline .good { color: var(--good); }
 .today-plan .startrow { margin-top: 10px; }
-.startrow .btn.big { flex: 1; white-space: nowrap; }
+.startrow .btn.big { flex: 1; white-space: nowrap; padding-inline: 8px; font-size: 15px; }
 .pxrow.addon { width: 100%; background: transparent; border: 0; border-bottom: 1px solid var(--line); text-align: left; color: inherit; min-height: 34px; }
 .planex.solo { margin-top: 10px; }
 .coach.ask { border-color: var(--accent); }

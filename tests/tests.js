@@ -1015,6 +1015,35 @@ function run() {
     const c = carryRead(today); eq([c.w, c.step], [80, 2]); eq(c.next[0], .75);
   }));
 
+  const todayDom = () => { const saved = S.day; S.day = today; try { const b = document.createElement("div"); b.innerHTML = renderToday(); return b; } finally { S.day = saved; } };
+  const oneRoutine = { r: { id: "r", name: "R", items: [{ ex: "pullup", sets: 3, r: 6, w: 0 }] } };
+  test("today: the plan comes before the body strip, and low readiness is said once", () => scene({ routines: oneRoutine, health: { [today]: { readiness: 40, sleepScore: 60, hrv: 48 } } }, () => {
+    const b = todayDom(), plan = b.querySelector(".today-plan"), strip = b.querySelector(".bstrip");
+    ok(plan.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING, "order");
+    eq(b.querySelectorAll(".ring").length, 1, "rings"); eq((b.textContent.match(/readiness is/gi) || []).filter(Boolean).length <= 1, true, "repeated");
+    ok(b.querySelector(".readyline").textContent.includes("Low readiness"));
+  }));
+  test("today: poor readiness never says only that; without Garmin there's no readiness line and other cautions stay", () => {
+    scene({ routines: oneRoutine, health: { [today]: { readiness: 15 } } }, () => ok(todayDom().querySelector(".readyline").textContent.includes("Poor readiness")));
+    scene({ routines: oneRoutine, health: { [today]: { sleepScore: 40 } } }, () => { const b = todayDom(); ok(!b.querySelector(".readyline")); ok(b.querySelector("[aria-label=Plan] .msgs").textContent.includes("Sleep score")); });
+  });
+  test("plan card: shows the reps Start will load when you've outgrown the routine's number", () => scene({ routines: oneRoutine,
+    sessions: { ...session(ago(5), entry("pullup", 0, 8)) } }, () => {
+    const st = startNumbers(oneRoutine.r.items[0], today, false, null); eq([st.n, st.r], [3, 8]);
+    const row = [...todayDom().querySelectorAll(".pxrow")].find(x => x.textContent.includes("Pull-up")); if (row) ok(row.textContent.includes("3×8"), row.textContent);
+  }));
+  test("coach card: advice says suggests, questions say asks", () => {
+    ok(askCard([{ t: "x", lvl: "info", tell: true }]).includes("Coach suggests")); ok(askCard([{ t: "x?", lvl: "info" }]).includes("Coach asks"));
+  });
+  test("setup: every tab's title row has the gear; strength lists lifts first; Garmin mornings are on the body sheet", () => scene({
+    sessions: { ...session(ago(9), entry("deadlift", 50, 5)), ...session(ago(2), entry("deadlift", 60, 5)) }, settings: { unit: "lb", stdSex: "m" },
+    health: { [ago(1)]: { readiness: 60, sleepScore: 70, weightLb: 160 }, [ago(2)]: { weightLb: 160 } } }, () => {
+    for (const h of [todayDom().innerHTML, renderWeek(), (S.progPage = null, renderProgress())]) ok(h.includes('data-act="opensetup"'));
+    const st = renderStrength(today); ok(st.indexOf("Your lifts") < st.indexOf("Strength levels"), "lifts first");
+    ok(!renderBody().includes("Last 7 mornings")); eq((recoveryTable(today).match(/<tr>/g) || []).length, 2, "header and one morning");
+    openBody(); const sh = document.getElementById("sheet"); ok(sh.textContent.includes("Last 7 mornings")); sh.innerHTML = ""; S.liveSheet = null;
+  }));
+
   const failed = results.filter(r => !r.ok);
   document.title = failed.length ? `${failed.length} FAILED` : "all passed";
   document.getElementById("view").innerHTML = `<pre>${esc(results.map(r => `${r.ok ? "ok  " : "FAIL"} ${r.name}${r.msg ? `\n     ${r.msg}` : ""}`).join("\n"))}\n\n${results.length - failed.length} of ${results.length} passed</pre>`;

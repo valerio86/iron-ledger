@@ -742,7 +742,7 @@ function exerciseAdvice(exId, day, ctx) {
   }
   if (ctx.jr) for (const j of JOINT_ORDER) {
     const r = ctx.jr[j];
-    if ((JOINT[j]?.[exId] || 0) >= .6 && r.ratio > 1.5) { bump(1, `${JOINT_NAMES[j]} load is already ${r.ratio.toFixed(1)}× ${r.basis === "usual" ? "your usual" : "a normal week of your plan"}`); tendon ||= { j, sev: 0, risk: 0, hot: true }; }
+    if ((JOINT[j]?.[exId] || 0) >= .6 && r.ratio > 1.5) { bump(1, `${JOINT_NAMES[j]} load is already ${r.ratio.toFixed(1)}× ${BASIS_TEXT[r.basis]}`); tendon ||= { j, sev: 0, risk: 0, hot: true }; }
   }
   const tired = prim.filter(m => readiness(ctx.fat[m]) === "fat");
   if (tired.length) bump(1, `${tired.map(m => MUSCLES[m].n.toLowerCase()).join(", ")} still fatigued`);
@@ -827,13 +827,15 @@ function jointLoad(fromDay, toDay) {
   }
   return { out, by, cardio };
 }
+// What a joint's ratio is measured against, by basis. "floor": it's normally loaded so little that a set minimum stands in
+const BASIS_TEXT = { usual: "your usual week", starter: "a normal week of your plan", floor: `the ${JOINT_FLOOR}-point minimum for lightly used joints` };
 // target: in a deload, where this week should land (null otherwise): the lifting part scaled by deloadScale, cardio as usual
 function jointRatios(day) {
   const from = addDays(day, -6), ac = jointLoad(from, day), rw = routineWeekLoad(day), dl = deloadScale(from, day);
-  const uw = usualWeeks(day).map(([f, t]) => jointLoad(f, t)), avg = (j, k) => uw.reduce((a, w) => a + w[k][j], 0) / uw.length;
+  const us = usualSpans(day), uw = us.spans.map(([f, t]) => jointLoad(f, t)), avg = (j, k) => uw.reduce((a, w) => a + w[k][j], 0) * 7 / us.n;
   return Object.fromEntries(JOINT_ORDER.map(j => {
     const usual = avg(j, "out"), uc = avg(j, "cardio"), starter = Math.max(JOINT_FLOOR, rw[j] + uc);
-    const base = Math.max(usual, starter), basis = usual >= starter ? "usual" : "starter";
+    const base = Math.max(usual, starter), basis = usual >= starter ? "usual" : starter > JOINT_FLOOR ? "starter" : "floor";
     const top = Object.entries(ac.by[j]).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([n]) => n);
     const target = dl < 1 ? Math.max(0, base - uc) * dl + uc : null;
     return [j, { acute: ac.out[j], usual, base, basis, ratio: ac.out[j] / base, top, target }];
@@ -1301,9 +1303,9 @@ function deloadScale(from, to) {
   if (!sh || !(deloadDay(to) || (sh >= .5 && to < dayKey(new Date())))) return 1;
   return 1 - sh * (1 - DELOAD_VOL);
 }
-// A quiet week: under QUIET of a typical full week's sets. A short break (missing sets adding up to at most BREAK_WEEKS
-// typical weeks) is left out of "usual", like a deload: a week off doesn't lower what your body can handle. A longer
-// layoff does, so then the quiet weeks count and the weeks back read as the step up they are.
+// A quiet week: under QUIET of a typical full week's sets. A short break (up to BREAK_WEEKS weeks) is left out of "usual"
+// (breakDays), like a deload: a week off doesn't lower what your body can handle. A longer layoff does, so then the empty
+// days count and the weeks back read as the step up they are.
 const QUIET = .6, BREAK_WEEKS = 1.5;
 // The 7-day window k weeks back from day, as [from, to]
 function weekWin(day, k) { const to = addDays(day, -7 * k); return [addDays(to, -6), to]; }
@@ -1316,19 +1318,34 @@ function typicalWeek(day, first = 1) {
   const top = v.slice(0, Math.ceil(v.length / 2));
   return top.length ? top.reduce((a, b) => a + b, 0) / top.length : 0;
 }
-// The 7-day weeks behind "usual": weeks first…first+3 back from day ([from, to]), leaving out any that touch a deload,
-// which is light on purpose and would make the week after it look like a spike, and a short break (above). All four when
-// every one is left out.
-function usualWeeks(day, first = 1) {
-  const all = [0, 1, 2, 3].map(i => weekWin(day, first + i));
-  let full = all.filter(([f, t]) => !deloadShare(f, t));
-  const ref = typicalWeek(day, first);
-  if (ref > 0 && full.length >= 2) {
-    const v = full.map(([f, t]) => totalSets(f, t)), quiet = v.map(x => x < ref * QUIET);
-    const missing = v.reduce((a, x, i) => a + (quiet[i] ? ref - x : 0), 0);
-    if (missing && missing <= ref * BREAK_WEEKS) full = full.filter((_, i) => !quiet[i]);
+// The days behind "usual", as { spans: [from, to] newest first, n: days }: the latest 28 days that count, ending 7 × first
+// days back from day. Deload days and short breaks are skipped and older days take their place (up to 8 weeks back).
+// It works by the day, not by whole weeks, so "usual" moves by one day in and one day out: whole weeks dropping in and out
+// as the windows slid past a break made it jump, and a rest day could turn a joint amber.
+const USUAL_DAYS = 28, USUAL_REACH = 56, BREAK_MIN = 4;
+function usualSpans(day, first = 1) {
+  const end = addDays(day, -7 * first), off = breakDays(day), spans = [];
+  let n = 0;
+  for (let i = 0; i < USUAL_REACH && n < USUAL_DAYS; i++) {
+    const d = addDays(end, -i);
+    if (off.has(d) || deloadDay(d)) continue;
+    const s = spans[spans.length - 1];
+    if (s && s[0] === addDays(d, 1)) s[0] = d; else spans.push([d, d]);
+    n++;
   }
-  return full.length ? full : all;
+  return n >= 7 ? { spans, n } : { spans: [[addDays(end, 1 - USUAL_DAYS), end]], n: USUAL_DAYS };
+}
+// Days lost to short breaks, up to day: in a stretch without lifting, the days beyond your normal rest between sessions
+// (the median), when that's BREAK_MIN days to BREAK_WEEKS weeks. Anything longer is a layoff and counts.
+function breakDays(day) {
+  const lifted = [...new Set(allDoneSets(x => x.day <= day).map(x => x.day))].sort(), out = new Set();
+  if (lifted.length < 4) return out;
+  const rests = lifted.slice(1).map((d, i) => daysBetween(lifted[i], d) - 1).sort((a, b) => a - b), rest = rests[rests.length >> 1];
+  lifted.forEach((d, i) => {
+    const next = lifted[i + 1] || addDays(day, 1), extra = daysBetween(d, next) - 1 - rest;
+    if (extra >= BREAK_MIN && extra <= BREAK_WEEKS * 7) for (let k = 1; k <= extra; k++) out.add(addDays(next, -k));
+  });
+  return out;
 }
 // A week well under a typical one (a break or a layoff, not a deload). Ends a run of hard weeks, like a deload does.
 function quietWeek(from, to) {
@@ -1350,11 +1367,11 @@ function recentBreak(day) {
   const ref = typicalWeek(day, j), missing = [...Array(j - i)].reduce((a, _, n) => a + Math.max(0, ref - totalSets(...weekWin(day, i + n))), 0);
   return missing <= ref * BREAK_WEEKS ? { from, to } : null;
 }
-// Average of f(from, to) over those weeks; f returns a number or an object of numbers
+// Your usual week of f(from, to), which returns a number or an object of numbers that add up over days
 function usualAvg(day, f, first = 1) {
-  const ws = usualWeeks(day, first).map(([a, b]) => f(a, b));
-  if (typeof ws[0] === "number") return ws.reduce((a, b) => a + b, 0) / ws.length;
-  return Object.fromEntries(Object.keys(ws[0]).map(k => [k, ws.reduce((a, w) => a + w[k], 0) / ws.length]));
+  const { spans, n } = usualSpans(day, first), vs = spans.map(([a, b]) => f(a, b)), k = 7 / n;
+  if (typeof vs[0] === "number") return vs.reduce((a, b) => a + b, 0) * k;
+  return Object.fromEntries(Object.keys(vs[0]).map(m => [m, vs.reduce((a, v) => a + v[m], 0) * k]));
 }
 // Deload periods as [{from, to}]: the planned weeks plus any session marked deload outside them
 function deloadRanges() {
@@ -2059,7 +2076,7 @@ function coach(day) {
   const spikes = JOINT_ORDER.filter(j => jr[j].ratio > 1.5 && jr[j].acute > JOINT_FLOOR).sort((a, b) => jr[b].ratio - jr[a].ratio);
   if (spikes.length) {
     const causes = [...new Set(spikes.flatMap(j => jr[j].top))].slice(0, 3);
-    msgs.push({ k: "week", id: "joints", lvl: jr[spikes[0]].ratio > 2.5 ? "bad" : "warn", t: `<b>Joint load spike</b> this week: ${spikes.slice(0, 3).map(j => `${JOINT_NAMES[j]} <b>${jr[j].ratio.toFixed(1)}×</b>`).join(", ")} ${jr[spikes[0]].basis === "usual" ? "your usual week" : "a normal week of your plan"}${causes.length ? `, mostly from ${causes.map(esc).join(", ")}` : ""}.` });
+    msgs.push({ k: "week", id: "joints", lvl: jr[spikes[0]].ratio > 2.5 ? "bad" : "warn", t: `<b>Joint load spike</b> this week: ${spikes.slice(0, 3).map((j, i, a) => `${JOINT_NAMES[j]} <b>${jr[j].ratio.toFixed(1)}×</b>${jr[a[i + 1]]?.basis === jr[j].basis ? "" : ` ${BASIS_TEXT[jr[j].basis]}`}`).join(", ")}${causes.length ? `, mostly from ${causes.map(esc).join(", ")}` : ""}.` });
   }
   for (const is of activeIssues(day)) if (is.k.startsWith("joint:") && is.sev >= 3)
     msgs.push({ k: "today", lvl: "bad", t: `You described your <b>${esc(issueLabel({ ...is, sev: 0 }).toLowerCase())}</b> as more than an ache (sharp, swollen or tweaked). Don't train through that. Rest it, and if it isn't clearly better in a few days, get it checked by a physio or doctor.` });
@@ -2466,7 +2483,7 @@ function bodySvg(o) {
 const jointCap = j => JOINT_NAMES[j][0].toUpperCase() + JOINT_NAMES[j].slice(1);
 function hotJoints(jr) { return JOINT_ORDER.filter(j => jr[j].ratio > 1.3).sort((a, b) => jr[b].ratio - jr[a].ratio); }
 function jointDetail(j, r) {
-  return `<b>${jointCap(j)}</b>: ${r.ratio.toFixed(1)}× ${r.basis === "usual" ? "your usual week" : "a normal week of your plan"}${r.top.length ? `, mostly from ${r.top.map(esc).join(", ")}` : ""}. Joints and tendons adapt more slowly than muscles, so raise their load about 20–30% a week at most.`;
+  return `<b>${jointCap(j)}</b>: ${r.ratio.toFixed(1)}× ${BASIS_TEXT[r.basis]}${r.top.length ? `, mostly from ${r.top.map(esc).join(", ")}` : ""}. Joints and tendons adapt more slowly than muscles, so raise their load about 20–30% a week at most.`;
 }
 function jointChips(jr, sel, tap) {
   const hot = hotJoints(jr);
@@ -3138,7 +3155,7 @@ function renderJointBars(today) {
     const r = jr[j], base = r.base, heavy = dl && r.acute > r.target * DELOAD_SLACK;
     // In a deload the bar is judged against the deload mark: green at or under it, amber when it's not much of a deload
     const cls = r.ratio > 1.5 ? "over" : r.ratio > 1.3 || heavy ? "warnf" : dl && r.acute > 0 ? "dlok" : "";
-    const tip = `${JOINT_NAMES[j]}: ${Math.round(r.acute)} points this week · ${r.basis === "usual" ? "usual week" : "normal week of your plan"} ${Math.round(base)}${dl ? ` · deload target ${Math.round(r.target)}` : ""}${r.top.length ? ` · mostly ${r.top.join(", ")}` : ""}`;
+    const tip = `${JOINT_NAMES[j]}: ${Math.round(r.acute)} points this week · ${{ usual: "usual week", starter: "normal week of your plan", floor: "minimum for lightly used joints" }[r.basis]} ${Math.round(base)}${dl ? ` · deload target ${Math.round(r.target)}` : ""}${r.top.length ? ` · mostly ${r.top.join(", ")}` : ""}`;
     return `<div class="bar"><span>${JOINT_NAMES[j][0].toUpperCase() + JOINT_NAMES[j].slice(1)}</span><div class="track" title="${esc(tip)}">
       ${r.acute > 0 ? `<div class="fill ${cls}" style="width:${Math.min(100, r.acute / maxV * 100)}%"></div>` : ""}
       <div class="usual" style="left:${base / maxV * 100}%"></div>
@@ -3148,7 +3165,7 @@ function renderJointBars(today) {
   return `
     <section class="block">
       <h2>Joint stress · last 7 days</h2>
-      <p class="small muted" style="margin:0">Reps weighted by how much each exercise stresses the joint (heavier sets count more), plus runs and rows from Strava. The line marks your usual week${Object.values(jr).some(r => r.basis === "starter") ? ", or a normal week of your plan while you're still building history" : ""}. Above 1.5× is a jump your joints haven't adapted to yet.${dl ? " This is a deload week: aim to stay at or under the dashed mark (about half your usual lifting, cardio as normal)." : ""}</p>
+      <p class="small muted" style="margin:0">Reps weighted by how much each exercise stresses the joint (heavier sets count more), plus runs and rows from Strava. The line marks your usual week${Object.values(jr).some(r => r.basis === "starter") ? ", or a normal week of your plan while you're still building history" : ""}${rows.some(j => jr[j].basis === "floor") ? `, or a minimum of ${JOINT_FLOOR} points for joints you normally load very little` : ""}. Above 1.5× is a jump your joints haven't adapted to yet.${dl ? " This is a deload week: aim to stay at or under the dashed mark (about half your usual lifting, cardio as normal)." : ""}</p>
       ${dl ? `<div class="legend small"><span><i class="sw usual"></i>Usual week</span><span><i class="sw dlt"></i>Deload target</span></div>` : ""}
       <div class="bars">${bars}</div>
     </section>`;
@@ -3173,7 +3190,7 @@ function weekReview(today) {
     : over.length && dl < 1 ? `Ease off ${n(over[0])}: ${Math.round(sp[over[0]])} sets is a lot for a deload (aim for about ${Math.round(MUSCLES[over[0]].hi * dl)}).`
     : over.length ? `Ease off ${n(over[0])}: ${Math.round(sp[over[0]])} sets is past its cap of ${MUSCLES[over[0]].hi}.`
     : dl < 1 ? "Deload week: about half your usual sets, lighter weights, stop well short of failure. Afterwards, aim to beat your pre-deload numbers."
-    : hot ? `Go easier on your ${JOINT_NAMES[hot]}: its load is ${jr[hot].ratio.toFixed(1)}× a normal week.`
+    : hot ? `Go easier on your ${JOINT_NAMES[hot]}: its load is ${jr[hot].ratio.toFixed(1)}× ${BASIS_TEXT[jr[hot].basis]}.`
     : lifts < wk.lifts ? `Fit in ${wk.lifts - lifts} more lift${wk.lifts - lifts > 1 ? "s" : ""} to reach your ${wk.lifts} a week.`
     : mins < wk.cardioMin * .8 ? `Add cardio: ${mins} of ${wk.cardioMin} minutes.`
     : below.length ? `Add sets for ${n(below[0])}: ${Math.round(sp[below[0]])} of ${MUSCLES[below[0]].lo}.`

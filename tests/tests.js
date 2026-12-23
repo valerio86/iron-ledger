@@ -382,7 +382,7 @@ function run() {
   test("deload charts: usual week leaves deload weeks out, so the week after isn't a spike", () => {
     const [plain, dl] = [steadyWeeks(6), withDl()].map(ss => scene({ sessions: ss, settings: dlPast }, () => ({ u: usualAvg(today, totalSets), j: jointRatios(today).lowerBack.usual })));
     near(dl.u, plain.u); near(dl.j, plain.j);
-    eq(usualWeeks(today).length, 4, "no deload → all four weeks");
+    eq(usualSpans(today).n, 28, "older days take the deload's place");
   });
   // Breaks: steady training with days lo..hi ago left empty
   const gap = (lo, hi, weeks = 6) => { const s = steadyWeeks(weeks); for (let i = lo; i <= hi; i++) delete s[ago(i)]; return s; };
@@ -391,15 +391,31 @@ function run() {
     scene({ sessions: gap(8, 14), settings: bigGear }, () => {
       const close = (a, b) => ok(a >= b * .9 && a <= b * 1.1, `${a} vs ${b}`);   // weeks alternate 3 and 4 sessions
       close(usualAvg(today, totalSets), plain.u); close(jointRatios(today).lowerBack.usual, plain.j);
-      eq(usualWeeks(today).length, 3, "the quiet week is out");
+      ok(breakDays(today).has(ago(10)), "the week off is out"); eq(usualSpans(today).n, 28);
       ok(hardWeeks(today) <= 1, "clock restarted"); eq(deloadDue(today), null);
     });
     // Straddling two windows still adds up to about one week missing
     scene({ sessions: gap(4, 10), settings: bigGear }, () => { const u = usualAvg(addDays(today, 7), totalSets); ok(u >= plain.u * .9, `${u} vs ${plain.u}`); });
   });
+  // The bug: a break sliding through weekly windows moved the baseline 133 → 80 in three days
+  test("breaks: usual stays steady day by day as a break slides past, so a rest day can't raise a joint's ratio", () => {
+    scene({ sessions: gap(12, 19, 12), settings: bigGear }, () => {
+      const u = [...Array(12)].map((_, i) => usualAvg(ago(11 - i), totalSets));
+      const v = [...Array(12)].map((_, i) => jointRatios(ago(11 - i)).lowerBack.usual);
+      for (const xs of [u, v]) for (let i = 1; i < xs.length; i++) ok(Math.abs(xs[i] / xs[i - 1] - 1) < .1, `day ${i}: ${xs[i - 1]} → ${xs[i]}`);
+    });
+  });
+  test("joints: a barely loaded joint is compared with the minimum, and says so", () => scene({ sessions: steadyWeeks(6), settings: bigGear, routines: {} }, () => {
+    const jr = jointRatios(today); eq(jr.wrist.basis, "floor"); eq(jr.wrist.base, JOINT_FLOOR);
+    const t = jointDetail("wrist", jr.wrist); ok(t.includes("80-point minimum") && !t.includes("plan"), t);
+  }));
+  test("breaks: lifting once a week isn't a string of breaks", () => {
+    const ss = {}; for (let i = 0; i < 10; i++) Object.assign(ss, session(ago(1 + i * 7), entry("deadlift", 50, 5)));
+    scene({ sessions: ss, settings: bigGear }, () => { eq(breakDays(today).size, 0); near(usualAvg(today, totalSets), totalSets(ago(6), today)); });
+  });
   test("breaks: a longer layoff counts, so coming back reads as a step up", () => {
     const plain = scene({ sessions: steadyWeeks(6), settings: bigGear }, () => usualAvg(today, totalSets));
-    scene({ sessions: gap(8, 21), settings: bigGear }, () => { ok(usualAvg(today, totalSets) < plain * .7, "usual drops"); eq(usualWeeks(today).length, 4); });
+    scene({ sessions: gap(8, 21), settings: bigGear }, () => { ok(usualAvg(today, totalSets) < plain * .7, "usual drops"); eq(breakDays(today).size, 0); });
   });
   test("breaks: welcome back once you're lifting again, until Got it", () => {
     const has = st => scene(st, () => coach(today).msgs.some(m => m.id === "break"));
@@ -414,7 +430,7 @@ function run() {
     const ss = gap(2, 8, 8); Object.assign(ss, session(today, entry("deadlift", 50, 5)));
     scene({ sessions: ss, settings: { ...bigGear, deloads: [{ start: ago(27), end: ago(21) }] } }, () => {
       ok(recentBreak(today), "break found"); ok(coach(today).msgs.some(m => m.id === "break"), "welcome back");
-      ok(!usualWeeks(addDays(today, 7)).some(([f, t]) => t === today || t === ago(7)), "neither quiet week in usual");
+      ok(breakDays(addDays(today, 7)).has(ago(4)), "the days off aren't in usual");
     });
   });
   test("breaks: weekly grid marks the light week, without amber", () => scene({ sessions: gap(8, 14), settings: bigGear }, () => {

@@ -1,7 +1,7 @@
 # Handoff
 
 The single source of truth for what's next: open to-dos, the backlog, and what's deliberately not planned.
-Remove an item once it's done (git history keeps the record). Last updated 2026-12-23.
+Remove an item once it's done (git history keeps the record). Last updated 2026-12-25.
 
 ## Next up
 

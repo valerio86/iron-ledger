@@ -1,6 +1,7 @@
 "use strict";
 /* First-run setup, starter routines, and manual cardio / weigh-ins (what Strava and Garmin supplied in the artifact).
-   Loaded after app.js (its boot() awaits IndexedDB, so this file runs before the first real render). */
+   Loaded after app.js. The last line here starts the app: boot() needs functions from both files, and starting it from
+   app.js raced this file's download ("applyConnectors is not defined", stuck on "Loading your log…"). */
 
 /* ============================== Manual log: body/<day> { weightLb?, cardio: [{ id, sport, mins, effort, re? }], tape? } ==============================
    re: imported Strava relative effort. tape: { waist, neck, arm, chest, thigh, hips? } in inches, any of them blank.
@@ -533,3 +534,5 @@ document.addEventListener("click", async ev => {
   if (b.dataset.act === "sv-sync") { await stravaSync(true); toast(S.stravaErr || "Strava refreshed"); }
   if (b.dataset.act === "sv-off") { await stravaDisconnect(); S.stravaErr = null; applyConnectors(); render(); toast("Strava disconnected"); }
 });
+
+boot();   // last: everything it needs is loaded now

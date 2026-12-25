@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Run tests/ in headless Chrome with a throwaway profile. Exits non-zero on any failure.
-Pages: the app suite (tests/index.html), sync against a fake Firebase (tests/sync, one scenario per load), the Strava worker (tests/worker.html)."""
+Pages: the app suite (tests/index.html), start-up with a slow script (tests/boot.html), sync against a fake Firebase (tests/sync, one scenario per load), the Strava worker (tests/worker.html)."""
 import functools, http.server, json, os, subprocess, sys, tempfile, threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHROME = os.environ.get("CHROME") or "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"   # CHROME=google-chrome on Linux (CI)
 EXTRA = ["--no-sandbox"] if sys.platform.startswith("linux") else []   # CI runners don't allow Chrome's sandbox
 TIMEOUT = 60
-PAGES = [("", "tests/index.html")] + [(f"sync {s}", f"tests/sync/index.html?s={s}") for s in ("adopt", "fresh", "del-old", "del-fail", "merge", "restore")] + [("worker", "tests/worker.html")]
+PAGES = [("", "tests/index.html"), ("boot", "tests/boot.html")] + [(f"sync {s}", f"tests/sync/index.html?s={s}") for s in ("adopt", "fresh", "del-old", "del-fail", "merge", "restore")] + [("worker", "tests/worker.html")]
 
 def run(page):
     got, done = [], threading.Event()

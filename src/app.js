@@ -1016,13 +1016,38 @@ function entryScore(e, ex) {  // best single-set performance for charts/PRs
   }
   return best;
 }
+// Past 12 reps the estimate stands still (e1rm), so 8 lb × 12 and 8 lb × 16 score the same. The extra reps are still
+// progress: these compare them wherever the app asks "has this lift improved?", without touching the estimate itself.
+function topSet(e, ex) {  // the set behind entryScore; on a tie, the one with more reps
+  let best = null;
+  for (const s of doneSets(e)) {
+    const score = ex.kind === "weight" ? e1rm(s.w, s.r) : s.r;
+    if (score && (!best || score > best.score || (score === best.score && s.r > best.r))) best = { w: s.w, r: s.r, score };
+  }
+  return best;
+}
+// Reps gained (or lost) from set b to set a at the same weight, when the estimate can't tell them apart; otherwise 0
+function repGain(a, b, ex) { return ex.kind === "weight" && a && b && a.score === b.score && a.w === b.w ? a.r - b.r : 0; }
+// Is this entry a new best against earlier rows (historyFor)? { score, set, reps: true when only the reps went up } or null
+function newBest(e, ex, prev) {
+  const set = topSet(e, ex); if (!set || !prev.length) return null;
+  const old = prev.map(r => topSet(r.e, ex)).filter(Boolean).reduce((a, b) => !a || b.score > a.score || (b.score === a.score && b.r > a.r) ? b : a, null);
+  if (!old || set.score > old.score) return { score: set.score, set, reps: false };
+  return repGain(set, old, ex) > 0 ? { score: set.score, set, reps: true } : null;
+}
+function bestText(b, ex, est = "", each = " each") {
+  if (ex.kind !== "weight") return `${b.score}${ex.kind === "time" ? "s" : " reps"}`;
+  return b.reps ? `${fmtW(b.set.w)}${PER_HAND.has(ex.id) ? each : ""} × ${b.set.r}` : `${est}${fmtW(b.score)}${PER_HAND.has(ex.id) ? each : ""}`;
+}
+// Sparkline height: the estimate, nudged up a hair per rep past 12 so a climb in reps doesn't draw as a flat line
+function sparkScore(r, ex) { const t = topSet(r.e, ex); return ex.kind === "weight" && t ? r.score * (1 + Math.max(0, t.r - 12) * .001) : r.score; }
 function doneSetsOf(rows) { return rows.flatMap(r => doneSets(r.e)); }
-// The set behind the best estimate (the first time it was reached)
+// The set behind the best estimate (the first time it was reached; more reps at that weight win a tie)
 function bestSet(exId) {
   let best = null;
   for (const { day, e } of historyFor(exId)) for (const x of doneSets(e)) {
     const score = e1rm(x.w, x.r);
-    if (score > (best?.score || 0)) best = { w: x.w, r: x.r, day, score };
+    if (score > (best?.score || 0) || (best && score === best.score && x.w === best.w && x.r > best.r)) best = { w: x.w, r: x.r, day, score };
   }
   return best;
 }
@@ -2261,11 +2286,8 @@ function coach(day) {
 
   // 9. PRs today
   for (const e of sess?.entries || []) {
-    const ex = exById(e.ex), sc = entryScore(e, ex);
-    if (!sc) continue;
-    const prev = historyFor(e.ex, day);
-    if (prev.length && sc > Math.max(...prev.map(r => r.score)))
-      msgs.push({ k: "win", lvl: "good", t: `New best on <b>${esc(ex.name)}</b>: ${ex.kind === "weight" ? `est. 1RM ${fmtW(sc)}${PER_HAND.has(ex.id) ? " per hand" : ""}` : `${sc}${ex.kind === "time" ? "s" : " reps"}`}.` });
+    const ex = exById(e.ex), b = newBest(e, ex, historyFor(e.ex, day));
+    if (b) msgs.push({ k: "win", lvl: "good", t: `New best on <b>${esc(ex.name)}</b>: ${bestText(b, ex, "est. 1RM ", " per hand")}.` });
   }
 
   deferred.forEach(f => f());
@@ -2987,7 +3009,7 @@ function renderWeek() {
 
   // The coach on this week: its notes beside the numbers that prove them, each one quietable for the week
   const names = l => l.map(m => MUSCLES[m].n.toLowerCase()).join(", ");
-  const bests = Object.entries(R.bests).map(([id, sc]) => { const ex = exById(id); return `${esc(ex.name)} ${ex.kind === "weight" ? `${fmtW(sc)}${PER_HAND.has(id) ? " each" : ""}` : `${sc}${ex.kind === "time" ? "s" : " reps"}`}`; });
+  const bests = Object.entries(R.bests).map(([id, b]) => { const ex = exById(id); return `${esc(ex.name)} ${bestText(b, ex)}`; });
   const rebound = R.rebound ? `<div class="small"><b>After the deload:</b> ${R.rebound.back.length ? `back above your pre-deload best on ${R.rebound.back.map(id => esc(exById(id).name.toLowerCase())).join(", ")}` : ""}${R.rebound.back.length && R.rebound.notYet.length ? "; " : ""}${R.rebound.notYet.length ? `not yet on ${R.rebound.notYet.map(id => esc(exById(id).name.toLowerCase())).join(", ")}` : ""}.</div>` : "";
   let coachHtml;
   if (cur) {
@@ -3034,14 +3056,18 @@ function sparkBars(vals) {
 function liftTrend(id, today) {
   const ex = exById(id), h = historyFor(id), hf = historyFor(id, undefined, true), hl = hf.length ? hf : h;
   if (!hl.length) return null;
-  const last = hl[hl.length - 1], fourAgo = hl.filter(r => r.day <= addDays(today, -28)).pop(), ref = fourAgo || (hl.length > 1 ? hl[0] : null);
+  const last = hl[hl.length - 1], fourAgo = hl.filter(r => r.day <= addDays(today, -28)).pop();
+  // Not done in the last four weeks: there's nothing newer to compare, so no trend (rather than "flat" against itself)
+  const ref = fourAgo === last ? null : fourAgo || (hl.length > 1 ? hl[0] : null);
   const pct = ref?.score ? Math.round((last.score / ref.score - 1) * 100) : null;
   const fmt = v => ex.kind === "weight" ? toDisp(v) : Math.round(v);
   const unitTxt = ex.kind === "weight" ? unit() + (PER_HAND.has(ex.id) ? " each" : "") : ex.kind === "time" ? "s" : "reps";
-  const trend = pct == null ? null : { arrow: pct > 0 ? "↑" : pct < 0 ? "↓" : "→", pct: Math.abs(pct), cls: pct > 0 ? "up" : pct < 0 ? "down" : "", since: fourAgo ? "in 4 wk" : `since ${fmtDay(ref.day)}` };
-  return { ex, h, hf, hl, last, pct, trend, fmt, unitTxt };
+  const reps = ref ? repGain(topSet(last.e, ex), topSet(ref.e, ex), ex) : 0;   // same estimate, but more (or fewer) reps past 12
+  const dir = pct || reps, amount = !pct && reps ? `${Math.abs(reps)} rep${Math.abs(reps) === 1 ? "" : "s"}` : `${Math.abs(pct)}%`;
+  const trend = pct == null ? null : { arrow: dir > 0 ? "↑" : dir < 0 ? "↓" : "→", amount, cls: dir > 0 ? "up" : dir < 0 ? "down" : "", since: fourAgo ? "in 4 wk" : `since ${fmtDay(ref.day)}` };
+  return { ex, h, hf, hl, last, pct, reps, trend, fmt, unitTxt };
 }
-function trendHtml(t) { return t ? `<span class="trend ${t.cls}"><b>${t.arrow} ${t.pct}%</b> <span class="small muted">${t.since}</span></span>` : ""; }
+function trendHtml(t) { return t ? `<span class="trend ${t.cls}"><b>${t.arrow} ${t.amount}</b> <span class="small muted">${t.since}</span></span>` : ""; }
 // Weekly working sets, last 10 weeks (weeks end today). A week that's partly or wholly a deload gets a target.
 function weeklyLoad(today) {
   const weeks = [];
@@ -3066,10 +3092,10 @@ function renderProgress() {
   const { ids } = loggedLifts(), since = addDays(today, -56);
   // Strength: lifts trained in the last 8 weeks, each against four weeks ago
   const ts = ids.map(id => liftTrend(id, today)).filter(t => t && t.last.day >= since);
-  const moved = ts.filter(t => t.pct != null), up = moved.filter(t => t.pct > 1).length, down = moved.filter(t => t.pct < -1).length, flat = moved.length - up - down;
+  const moved = ts.filter(t => t.pct != null), up = moved.filter(t => t.pct > 1 || (!t.pct && t.reps > 0)).length, down = moved.filter(t => t.pct < -1 || (!t.pct && t.reps < 0)).length, flat = moved.length - up - down;
   const strength = !ids.length ? `<div class="pv muted">No finished sets yet. Tick off a few and your lifts show up here.</div>`
     : `<div class="pv">${moved.length ? `<b>${up}</b> lift${up === 1 ? "" : "s"} up${flat ? ` · <b>${flat}</b> flat` : ""}${down ? ` · <b>${down}</b> down` : ""} <span class="small muted">against 4 weeks ago</span>` : "Log each lift on two days to see a trend"}</div>
-      <div class="plifts">${ts.slice(0, 4).map(t => `<div class="plift"><span class="nm">${esc(t.ex.name)}</span>${spark(t.hl.slice(-10).map(r => r.score))}<span class="num small">${t.trend ? `${t.trend.arrow} ${t.trend.pct}%` : "—"}</span></div>`).join("")}</div>`;
+      <div class="plifts">${ts.slice(0, 4).map(t => `<div class="plift"><span class="nm">${esc(t.ex.name)}</span>${spark(t.hl.slice(-10).map(r => sparkScore(r, t.ex)))}<span class="num small">${t.trend ? `${t.trend.arrow} ${t.trend.amount}` : "—"}</span></div>`).join("")}</div>`;
   // Body: the weight trend against the goal
   const wts = Object.keys(S.health).sort().filter(k => S.health[k].weightLb && k >= since).map(k => S.health[k].weightLb), F = fuel(today);
   const ws = tapeSeries("waist", today, addDays(today, -112));
@@ -3091,7 +3117,7 @@ function renderStrength(today) {
   const { ids } = loggedLifts();
   if (!ids.length) return `<section class="block"><h2>Strength</h2><div class="empty"><b>No finished sets yet.</b><span class="small">Once you tick off a few sets, this page shows your strength estimate for each lift and how it's moving.</span></div></section>`;
   const rows = ids.map(id => { const t = liftTrend(id, today); if (!t) return "";
-    return `<button class="liftrow" data-act="progpage" data-v="lift:${esc(id)}"><span class="l"><b>${esc(t.ex.name)}</b><span class="small muted num">${t.fmt(t.last.score)} ${t.unitTxt}${t.ex.kind === "weight" ? " est. max" : ""}</span></span>${spark(t.hl.slice(-12).map(r => r.score))}<span class="num small tr ${t.trend?.cls || ""}">${t.trend ? `${t.trend.arrow} ${t.trend.pct}%` : "—"}</span><span class="chev" aria-hidden="true">›</span></button>`; }).join("");
+    return `<button class="liftrow" data-act="progpage" data-v="lift:${esc(id)}"><span class="l"><b>${esc(t.ex.name)}</b><span class="small muted num">${t.fmt(t.last.score)} ${t.unitTxt}${t.ex.kind === "weight" ? " est. max" : ""}</span></span>${spark(t.hl.slice(-12).map(r => sparkScore(r, t.ex)))}<span class="num small tr ${t.trend?.cls || ""}">${t.trend ? `${t.trend.arrow} ${t.trend.amount}` : "—"}</span><span class="chev" aria-hidden="true">›</span></button>`; }).join("");
   return `<section class="block">
       <h2>Your lifts</h2>
       <p class="small muted" style="margin:0">Latest session against four weeks ago. Deload sessions are left out.</p>
@@ -3135,7 +3161,7 @@ function renderLift(id, today) {
         <div class="label">${metricName}</div>
         <div class="herov"><span class="num big">${fmtScore(last.score)}</span><span class="small muted"> ${scoreUnit}</span>${trendHtml(t.trend)}</div>
       </div>
-      ${ex.kind === "weight" ? fold("est-info", `What this number is`, `<div class="small muted">Your estimated 1-rep max, worked out from your best set each session. It's only accurate on sets close to failure, so treat it as a floor: your real max is probably higher.</div>`) : ""}
+      ${ex.kind === "weight" ? fold("est-info", `What this number is`, `<div class="small muted">Your estimated 1-rep max, worked out from your best set each session. It's only accurate on sets close to failure, so treat it as a floor: your real max is probably higher. It stops rising at 12 reps, since longer sets test endurance more than strength; extra reps at the same weight still count as progress in the trend and as new bests.</div>`) : ""}
       <div class="chart" id="chart1"></div>
       ${dlNote}
       ${lvl ? `<div class="small herosub"><span class="pill ${lvl.score >= 3 ? "good" : "neutral"}">${lvl.level}${lvl.capped ? "+" : ""}</span>${lvl.next ? ` <span class="muted">${lvl.kind === "reps" ? `${Math.ceil(lvl.next)} reps` : `${fmtW(lvl.next)}${PER_HAND.has(ex.id) ? " each" : ""} est. max`} for ${LEVELS[Math.floor(lvl.score)]}</span>` : ""}</div>` : ""}
@@ -3216,8 +3242,8 @@ function weekReview(today) {
   const over = Object.keys(MUSCLES).filter(m => sp[m] > MUSCLES[m].hi * (dl < 1 ? dl * DELOAD_SLACK : 1));
   const bests = {};
   for (const d of days) for (const e of S.sessions[d]?.entries || []) {
-    const ex = exById(e.ex), sc = entryScore(e, ex), prev = historyFor(e.ex, d);
-    if (sc && prev.length && sc > Math.max(...prev.map(r => r.score))) bests[e.ex] = sc;
+    const b = newBest(e, exById(e.ex), historyFor(e.ex, d));
+    if (b) bests[e.ex] = b;
   }
   const jr = jointRatios(today), hot = JOINT_ORDER.find(j => jr[j].acute > 0 && jr[j].ratio > 1.5), tr = recoveryTrend(today);
   const n = m => MUSCLES[m].n.toLowerCase();
@@ -4051,7 +4077,7 @@ function openHelp(exId, sec = "how", keep) {
       const best = Math.max(...t.h.map(r => r.score)), bs = ex.kind === "weight" ? bestSet(exId) : null, last = t.h[t.h.length - 1], lvl = liftLevel(exId, today);
       body = `<div class="hero"><div class="label">${ex.kind === "weight" ? "Strength estimate" : ex.kind === "time" ? "Longest hold" : "Most reps in a set"}</div>
           <div class="herov"><span class="num big">${t.fmt(t.last.score)}</span><span class="small muted"> ${t.unitTxt}</span>${trendHtml(t.trend)}</div></div>
-        <div class="exspark">${spark(t.hl.slice(-12).map(r => r.score))}</div>
+        <div class="exspark">${spark(t.hl.slice(-12).map(r => sparkScore(r, t.ex)))}</div>
         <p class="small muted num">Best ${t.fmt(best)} ${t.unitTxt}${bs ? ` · from ${toDisp(bs.w)} × ${bs.r}` : ""} · last done ${fmtDay(last.day)} (${doneSets(last.e).map(s => ex.kind === "weight" ? `${toDisp(s.w)}×${s.r}` : s.r).join(", ")})</p>
         ${lvl ? `<p class="small"><span class="pill ${lvl.score >= 3 ? "good" : "neutral"}">${lvl.level}${lvl.capped ? "+" : ""}</span>${lvl.next ? ` <span class="muted">${LEVELS[Math.floor(lvl.score)]} starts at ${lvl.kind === "reps" ? `${Math.ceil(lvl.next)} reps` : `${fmtW(lvl.next)}${PER_HAND.has(ex.id) ? " each" : ""} est. max`}</span>` : ""}</p>` : ""}
         <div><button class="btn" data-act="progpage" data-v="lift:${esc(exId)}">Full charts ›</button></div>`;
@@ -4430,8 +4456,6 @@ function loadDemo() {
   S.conn.garmin = { st: "ok", at: Date.now(), n: 21 }; S.conn.strava = { st: "ok", at: Date.now(), n: 1 };
   S.routines = Object.fromEntries(plan.map(([name, items]) => [name.toLowerCase(), { id: name.toLowerCase(), name, items: items.map(([ex, w, r]) => ({ ex, sets: 3, r, w })) }]));
 }
-
-boot();
 
 /* ============================== Restore ============================== */
 // Accepts this app's backup ({ docs }) or the original artifact's export ({ sessions, exercises, routines })

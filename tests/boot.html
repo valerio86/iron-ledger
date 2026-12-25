@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Iron Ledger start-up test</title>
+<!-- The app must wait for setup.js however slowly it arrives (it used to start from app.js and crash if IndexedDB was quicker). -->
+<nav class="tabs"><button id="tab-today"></button><button id="tab-progress"></button><button id="tab-week"></button></nav>
+<div id="banner"></div><main id="view"></main><div id="sheet"></div><div id="help"></div><div id="toast" hidden></div>
+<script>const errs = []; addEventListener("error", e => errs.push(e.message)); addEventListener("unhandledrejection", e => errs.push(String(e.reason?.message || e.reason)));</script>
+<script src="../src/report.js"></script>
+<script src="../src/store.js"></script>
+<script src="../src/app.js"></script>
+<script>
+setTimeout(() => {
+  const s = document.createElement("script"); s.src = "../src/setup.js"; document.body.append(s);
+  setTimeout(() => {
+    const good = !errs.length && S.mode === "live" && !document.getElementById("view").textContent.includes("Loading your log");
+    const r = [{ name: "start-up: a late setup.js doesn't crash the app or leave it loading", ok: good, msg: `mode ${S.mode}; ${errs.join("; ")}` }];
+    document.title = good ? "all passed" : "1 FAILED";
+    fetch("/results", { method: "POST", body: JSON.stringify(r) }).catch(() => {});
+  }, 1500);
+}, 1000);
+</script>

@@ -40,6 +40,27 @@ function run() {
   test("best set: a tie goes to the first time reached", () => scene({
     sessions: { ...session(ago(9), entry("bb_row", 50, 16, "easy", 1)), ...session(ago(3), entry("bb_row", 50, 13)) } },
     () => { const b = bestSet("bb_row"); eq([b.w, b.r, b.day], [50, 16, ago(9)]); }));
+  // Past 12 reps the estimate stands still; the extra reps still count as progress
+  const flies = { ...session(ago(35), entry("rev_fly", 8, 12)), ...session(ago(16), entry("rev_fly", 8, 15)), ...session(today, entry("rev_fly", 8, 16)) };
+  test("reps past 12: more at the same weight is a new best, in the coach and the week review", () => scene({ sessions: flies }, () => {
+    const m = coach(today).msgs.find(m => m.t.startsWith("New best")); ok(m && m.t.includes("8 lb per hand × 16"), m?.t);
+    const b = weekReview(today).bests.rev_fly; ok(b?.reps); eq(bestText(b, exById("rev_fly")), "8 lb each × 16");
+    const s = bestSet("rev_fly"); eq([s.w, s.r], [8, 16]);
+  }));
+  test("reps past 12: the trend counts them as up, not flat", () => scene({ sessions: flies }, () => {
+    const t = liftTrend("rev_fly", today); eq([t.pct, t.reps, t.trend.arrow, t.trend.amount, t.trend.cls], [0, 4, "↑", "4 reps", "up"]);
+    S.progPage = null; const h = renderProgress(); ok(/<b>1<\/b> lift up/.test(h), "up count"); ok(!h.includes("flat"), "called flat");
+  }));
+  test("trend: a lift not done in four weeks has none, rather than flat against itself", () => scene({
+    sessions: { ...session(ago(50), entry("db_curl", 15, 8)), ...session(ago(32), entry("db_curl", 18, 8)) } }, () => {
+    const t = liftTrend("db_curl", today); eq([t.pct, t.trend], [null, null]); S.progPage = null; ok(!renderProgress().includes("flat"));
+    ok(renderStrength(today).includes("—")); ok(renderLift("db_curl", today));
+  }));
+  test("reps past 12: the same reps, or many reps at a lighter weight, aren't a new best", () => {
+    const best = (...rows) => scene({ sessions: Object.assign({}, ...rows) }, () => coach(today).msgs.some(m => m.t.startsWith("New best")));
+    eq(best(session(ago(7), entry("rev_fly", 8, 16)), session(today, entry("rev_fly", 8, 16))), false);
+    eq(best(session(ago(7), entry("lateral", 13, 9)), session(today, entry("lateral", 8, 20))), false);
+  });
   test("per hand: doubled against bodyweight, barbell lifts aren't", () => {
     eq(bodyweightRatio("db_curl", 20, 160), .25); eq(bodyweightRatio("bb_curl", 40, 160), .25); eq(bodyweightRatio("db_row", 40, 160), .25);
   });

@@ -88,6 +88,24 @@ const BUILTIN = [
   ["copenhagen", "Copenhagen plank", "care", "time", { adductors: 1, obliques: .5 }, 0],
   ["bird_dog", "Bird dog", "care", "bodyweight", { lowerBack: .5, glutes: .25, abs: .25 }, 0],
   ["tib_raise", "Tibialis raise", "care", "bodyweight", {}, 0],   // the shin muscle isn't on the muscle map
+  // Training away from home (AWAY_LADDER and AWAY_ONLY): only suggested while Away is on
+  ["incline_pushup", "Incline push-up", "push", "bodyweight", { chest: 1, frontDelt: .5, triceps: .5 }, 0],
+  ["pushup_feet", "Feet-raised push-up", "push", "bodyweight", { chest: 1, frontDelt: .75, triceps: .5, abs: .25 }, 0],
+  ["archer_pushup", "Archer push-up", "push", "bodyweight", { chest: 1, frontDelt: .5, triceps: .75, abs: .5 }, 0],
+  ["diamond_pushup", "Diamond push-up", "arms", "bodyweight", { triceps: 1, chest: .5, frontDelt: .5 }, 0],
+  ["pike_feet", "Feet-raised pike push-up", "push", "bodyweight", { frontDelt: 1, sideDelt: .5, triceps: .5 }, 0],
+  ["bw_squat", "Bodyweight squat", "squat", "bodyweight", { quads: 1, glutes: .75, adductors: .25 }, 0],
+  ["bw_split", "Bodyweight split squat", "squat", "bodyweight", { quads: 1, glutes: 1, adductors: .25 }, 0],
+  ["bw_bulgarian", "Bodyweight Bulgarian split squat", "squat", "bodyweight", { quads: 1, glutes: 1, adductors: .25 }, 0],
+  ["chair_squat", "Single-leg squat to a chair", "squat", "bodyweight", { quads: 1, glutes: 1, adductors: .5 }, 0],
+  ["sl_bridge", "Single-leg glute bridge", "hinge", "bodyweight", { glutes: 1, hamstrings: .5 }, 0],
+  ["slide_curl", "Sliding leg curl", "hinge", "bodyweight", { hamstrings: 1, glutes: .75 }, 0],
+  ["inv_row_bent", "Bent-knee inverted row", "pull", "bodyweight", { upperBack: 1, lats: .75, rearDelt: .5, biceps: .5 }, 0],
+  ["inv_row_feet", "Feet-raised inverted row", "pull", "bodyweight", { upperBack: 1, lats: .75, rearDelt: .5, biceps: .5 }, 0],
+  ["neg_pullup", "Slow-lowering pull-up", "pull", "bodyweight", { lats: 1, upperBack: .5, biceps: .5, forearms: .25 }, 0],
+  ["band_row", "Band row", "pull", "bodyweight", { upperBack: 1, lats: .75, rearDelt: .5, biceps: .5 }, 0],
+  ["band_apart", "Band pull-apart", "pull", "bodyweight", { rearDelt: 1, upperBack: .5 }, 0],
+  ["prone_ytw", "Face-down Y-T-W raise", "pull", "bodyweight", { rearDelt: 1, upperBack: .5, traps: .5 }, 0],
 ].map(([id, name, pattern, kind, muscles, inc]) => ({ id, name, pattern, kind, muscles, inc, builtin: true }));
 // Cardio from Strava: muscles loaded per sport. Relative Effort / 10 ≈ hard-set equivalents of fatigue (not counted as lifting volume).
 const CARDIO = {
@@ -110,7 +128,7 @@ const EQUIP_DEFAULT = { have: ["barbell", "plates", "ezbar", "pullupBar"], max: 
 const NEEDS = { bench: ["barbell", "bench", "rack"], db_bench: ["dumbbells", "bench"], incline_db: ["dumbbells", "bench"], db_fly: ["dumbbells", "bench"],
   dip: ["dipBars"], ohp: ["barbell"], db_ohp: ["dumbbells"], lateral: ["dumbbells|plates|bands|cable"], tri_oh: ["dumbbells|ezbar|plates|bands|cable"],
   skull: ["ezbar|barbell|dumbbells"], pushdown: ["bands|cable"], bb_row: ["barbell"], db_row: ["dumbbells"], pullup: ["pullupBar"], chinup: ["pullupBar"],
-  pulldown: ["cable"], inv_row: ["rack"], face_pull: ["bands|cable"], rev_fly: ["dumbbells|plates|bands|cable"], shrug: ["barbell|dumbbells"],
+  pulldown: ["cable"], inv_row: ["rack|table"], inv_row_bent: ["rack|table"], inv_row_feet: ["rack|table"], neg_pullup: ["pullupBar"], band_row: ["bands"], band_apart: ["bands"], face_pull: ["bands|cable"], rev_fly: ["dumbbells|plates|bands|cable"], shrug: ["barbell|dumbbells"],
   bb_curl: ["ezbar|barbell"], db_curl: ["dumbbells"], hammer: ["dumbbells"], squat: ["barbell", "rack"], front_squat: ["barbell"],
   goblet: ["dumbbells|kettlebell|plates"], deadlift: ["barbell"], rdl: ["barbell"], hip_thrust: ["barbell|dumbbells", "bench"], kb_swing: ["kettlebell"],
   leg_curl: ["legCurl"], back_ext: ["backExt"], leg_raise: ["pullupBar"], pallof: ["bands|cable"], ab_wheel: ["abWheel"], floor_press: ["barbell"],
@@ -119,9 +137,35 @@ const NEEDS = { bench: ["barbell", "bench", "rack"], db_bench: ["dumbbells", "be
 // Harder variation to move to once a capped load gets easy
 const VARIANT = { deadlift: "sl_rdl", rdl: "sl_rdl", front_squat: "split_squat", goblet: "split_squat" };
 function equip() { const e = S.settings.equip || {}; return { have: e.have || EQUIP_DEFAULT.have, max: { ...EQUIP_DEFAULT.max, ...(e.max || {}) } }; }
+/* Away: training without the home gear (settings.away = { on, have, since, log }). While it's on, only what you have there counts:
+   exercises logged by weight are out (your home weights would carry over), sessions are built from bodyweight ladders
+   (AWAY_LADDER), and sessions are marked s.away, so home lifts resume from the last one done at home.
+   The home equipment list isn't touched. */
+const AWAY_GEAR = { table: "Sturdy table", pullupBar: "Pull-up bar", bands: "Resistance bands" };
+const AWAY_ONLY = new Set(["incline_pushup", "pushup_feet", "archer_pushup", "diamond_pushup", "pike_feet", "bw_squat", "bw_split", "bw_bulgarian", "chair_squat", "sl_bridge",
+  "slide_curl", "inv_row_bent", "inv_row_feet", "neg_pullup", "band_row", "band_apart", "prone_ytw"]);
+function isAway() { return !!S.settings.away?.on; }
+// Was this day away? Today and later follow the switch; earlier days follow when it was on (away.since, away.log = [{ from, to }], to excluded)
+function awayOn(day) {
+  const a = S.settings.away || {};
+  if (!day || day >= dayKey(new Date())) return isAway();
+  return (isAway() && !!a.since && day >= a.since) || (a.log || []).some(x => day >= x.from && day < x.to);
+}
+// A session in progress keeps the place it was started in
+function placeAway(day) { const s = day && S.sessions[day]; return s?.entries?.length ? !!s.away : awayOn(day); }
+function awaySwitch(on, today = dayKey(new Date())) {
+  const { since, log = [], ...a } = S.settings.away || {};
+  if (on) return { ...a, on: true, have: awayHave(), since: today, log };
+  return { ...a, on: false, have: awayHave(), log: isAway() && since < today ? [...log, { from: since, to: today }].slice(-20) : log };
+}
+function awayHave() { return (S.settings.away?.have || []).filter(k => AWAY_GEAR[k]); }
+// May the app suggest it? Not on a skip list, and the away exercises only while you're away (or when they're a favorite)
+function offered(exId) { return !skipped(exId) && (isAway() || !AWAY_ONLY.has(exId) || isFav(exId)); }
 function missingFor(exId) {
-  const have = new Set(equip().have);
-  return (NEEDS[exId] || []).filter(req => !req.split("|").some(t => have.has(t))).map(req => req.split("|").map(t => EQUIP[t].toLowerCase()).join(" or "));
+  const away = isAway(), have = new Set(away ? awayHave() : equip().have);
+  if (away && (exById(exId).kind === "weight" || LOADED_HOLD.has(exId))) return ["your weights"];
+  const names = req => req.split("|").filter(t => away || EQUIP[t]).map(t => (EQUIP[t] || AWAY_GEAR[t]).toLowerCase()).join(" or ");
+  return (NEEDS[exId] || []).filter(req => !req.split("|").some(t => have.has(t))).map(names);
 }
 function canDo(exId) { return !missingFor(exId).length; }
 // Could you do it if you also owned `extra` (a list of EQUIP keys)?
@@ -133,8 +177,8 @@ function gearUnlocks(day = dayKey(new Date())) {
   const have = equip().have, missing = Object.keys(EQUIP).filter(k => !have.includes(k));
   const lag = new Set(strengthLevels(day).groups.filter(g => g.lag).map(g => g.k));
   const groupOf = id => STD_GROUPS.find(g => g[2].includes(id))?.[0];
-  const locked = allEx().filter(e => !canDo(e.id) && skipOf(e.id)?.k !== "never").map(e => e.id);
-  const noWay = new Set(Object.keys(SLOT_SUBS).filter(sub => !SLOT_SUBS[sub][1].some(canDo)));   // movements you can't train at all now
+  const locked = allEx().filter(e => !canDoWith(e.id, []) && !AWAY_ONLY.has(e.id) && skipOf(e.id)?.k !== "never").map(e => e.id);
+  const noWay = new Set(Object.keys(SLOT_SUBS).filter(sub => !SLOT_SUBS[sub][1].some(id => canDoWith(id, []))));   // movements you can't train at all now
   const rank = id => lag.has(groupOf(id)) ? 0 : noWay.has(subOf(id)) ? 1 : subOf(id) ? 2 : 3;
   return missing.map(k => {
     const alone = locked.filter(id => canDoWith(id, [k])).sort((a, b) => rank(a) - rank(b));
@@ -639,6 +683,108 @@ const GUIDE = {
     c: ["The side without the weight works to keep you upright.", "Shoulders level, hips level."],
     m: ["Leaning away from the weight to balance it.", "Letting the loaded shoulder drop."],
   },
+  incline_pushup: {
+    s: ["Hands on a wall, counter, sturdy table or bed frame, slightly wider than your shoulders. The lower the surface, the harder it is.", "Body in one straight line from head to heels."],
+    r: ["Lower your chest to the edge.", "Push away until your arms are straight."],
+    c: ["Elbows about 45° from your body.", "Glutes and abs tight the whole time."],
+    m: ["Using something that can slide or tip. Test it first.", "Hips sagging."],
+  },
+  pushup_feet: {
+    s: ["Feet on a chair, bed or step, hands on the floor slightly wider than your shoulders.", "One straight line from head to heels."],
+    r: ["Lower until your nose is just above the floor.", "Push back up until your arms are straight."],
+    c: ["Abs braced, so the lower back doesn't sag.", "Sore wrists? Hold two rolled towels, or make fists on something soft."],
+    m: ["Hips piking up to make it easier.", "A chair that can slide. Put it against a wall."],
+  },
+  archer_pushup: {
+    s: ["Push-up position with your hands about twice shoulder width, fingers turned out a little."],
+    r: ["Lower toward one hand while the other arm straightens out to the side.", "Push back to the middle and switch sides. Each side is one rep."],
+    c: ["The bent arm does the work; the straight one only helps with balance.", "Hips and shoulders stay square to the floor."],
+    m: ["Twisting toward the working arm.", "Going deep before your shoulders are ready. Shorten the range first."],
+  },
+  diamond_pushup: {
+    s: ["Push-up position with your hands together under your chest, thumbs and index fingers almost touching."],
+    r: ["Lower your chest to your hands, elbows brushing your sides.", "Push up until your arms are straight."],
+    c: ["Body in one straight line.", "Hard on your elbows or wrists? Move your hands a few inches apart."],
+    m: ["Elbows flaring wide.", "Hips sagging as you tire. Drop to your knees to finish the set."],
+  },
+  pike_feet: {
+    s: ["Hands on the floor, feet on a chair, bed or step, hips high so your upper body is close to upright.", "Put the chair against a wall so it can't slide."],
+    r: ["Bend your elbows and lower the top of your head toward a spot just in front of your hands.", "Push back up until your arms are straight."],
+    c: ["Hips stay high the whole time.", "Lower slowly: your head is on its way to the floor."],
+    m: ["Turning it into a push-up by letting the hips drop.", "Dropping onto your head. Stop the set while you still have a rep left."],
+  },
+  bw_squat: {
+    s: ["Feet about shoulder width, toes turned out slightly, arms out in front for balance."],
+    r: ["Sit down between your hips as deep as you can with your heels down, over about 3 seconds.", "Stand up tall."],
+    c: ["Knees track over your toes.", "Chest up, whole foot on the floor."],
+    m: ["Rushing. Slow lowering is what makes it work without weight.", "Heels lifting."],
+  },
+  bw_split: {
+    s: ["One foot forward, one back, about two feet apart, both pointing forward.", "Hold a wall if you need balance."],
+    r: ["Lower straight down until your back knee is just above the floor.", "Push through the front foot to stand. Do all reps, then switch legs."],
+    c: ["Most of your weight on the front leg.", "Upper body tall or leaning forward slightly."],
+    m: ["Pushing off the back foot.", "Front knee caving in."],
+  },
+  bw_bulgarian: {
+    s: ["Rear foot laces-down on a chair or bed behind you, front foot far enough forward that the shin stays roughly upright.", "Put the chair against a wall so it can't slide."],
+    r: ["Lower over about 3 seconds until your front thigh is about level with the floor.", "Push through the front foot to stand. Do all reps, then switch legs."],
+    c: ["Weight on the front leg.", "To make it harder, hold a loaded backpack and log it as added load."],
+    m: ["Pushing off the rear foot.", "Front foot too close, so the heel lifts."],
+  },
+  chair_squat: {
+    s: ["Stand on one leg in front of a chair or bed, the other leg held out in front, arms forward.", "Start with a higher seat; go lower as you get stronger."],
+    r: ["Sit back slowly on one leg until you touch the seat.", "Stand up on the same leg without rocking. Do all reps, then switch."],
+    c: ["Touch the seat, don't drop onto it.", "Knee over your toes, not caving in."],
+    m: ["Falling the last few inches. Use a higher seat.", "Swinging your body to get up."],
+  },
+  sl_bridge: {
+    s: ["Lie on your back, one foot flat on the floor near your backside, the other leg held up."],
+    r: ["Push through the heel until your hips are level with your knee and shoulders.", "Hold for a second, then lower slowly. Do all reps, then switch."],
+    c: ["Hips stay level.", "Squeeze the glute at the top instead of arching your back."],
+    m: ["The free side of the hips dropping.", "Pushing through the toes."],
+  },
+  slide_curl: {
+    s: ["Lie on your back on a smooth floor, heels on a towel (or in socks), hips up in a bridge."],
+    r: ["Slide your heels away over about 3 seconds until your legs are almost straight.", "Pull them back under you with your hips still up."],
+    c: ["Hips stay high the whole time.", "Too hard? Only do the slide out, then sit down and reset."],
+    m: ["Hips dropping as the legs straighten.", "Going too far too soon: hamstrings cramp easily here."],
+  },
+  inv_row_bent: {
+    s: ["Lie under a sturdy table and hold the edge with both hands, a little wider than your shoulders. Knees bent, feet flat.", "Test it first: pull hard on the edge and check that it can't tip, slide or lift."],
+    r: ["Pull your chest to the edge.", "Lower slowly until your arms are straight."],
+    c: ["Squeeze your shoulder blades together at the top.", "Hips up, body in one line from shoulders to knees."],
+    m: ["Using a light, glass or one-legged table. Skip rows instead.", "Shrugging toward your ears."],
+  },
+  inv_row_feet: {
+    s: ["The same as an inverted row, with your heels on a chair so your body is level.", "Test the table first: pull hard on the edge and check that it can't tip, slide or lift."],
+    r: ["Pull your chest to the edge and hold for a second.", "Lower slowly until your arms are straight."],
+    c: ["One straight line from head to heels.", "Pull with your elbows, not your hands."],
+    m: ["Hips sagging.", "Half reps. If your chest doesn't reach, put your feet back on the floor."],
+  },
+  neg_pullup: {
+    s: ["Step or jump up so your chin is over the bar, palms facing away.", "Playground bars and door bars: check that they're dry and solid first."],
+    r: ["Lower yourself over 3 to 5 seconds until your arms are straight.", "Step back up for the next rep."],
+    c: ["Control the last third too: that's where most people drop.", "Shoulders down, away from your ears."],
+    m: ["Too many. A few slow ones go a long way, and more will leave you sore.", "Dropping to the bottom."],
+  },
+  band_row: {
+    s: ["Sit with your legs out and the band around your feet, or fix it to something solid at chest height.", "Check the band for nicks before you pull on it."],
+    r: ["Pull your hands to your ribs.", "Let them go back slowly until your arms are straight."],
+    c: ["Squeeze your shoulder blades together.", "Too easy? Hold the band shorter."],
+    m: ["Leaning back to finish the rep.", "Letting the band snap back."],
+  },
+  band_apart: {
+    s: ["Hold the band in front of you at shoulder height, arms straight, hands shoulder width."],
+    r: ["Pull the band apart until it touches your chest.", "Come back slowly."],
+    c: ["Arms stay almost straight.", "Shoulders down."],
+    m: ["Shrugging.", "Arching your back to get the last inch."],
+  },
+  prone_ytw: {
+    s: ["Lie face down, forehead on a folded towel, arms on the floor."],
+    r: ["Lift your arms in a Y overhead, then in a T out to the sides, then in a W with elbows bent.", "Hold each for about 2 seconds. All three are one rep."],
+    c: ["Thumbs up toward the ceiling.", "Squeeze between your shoulder blades; the lift is small."],
+    m: ["Lifting your chest and using your lower back.", "Shrugging toward your ears."],
+  },
   tib_raise: {
     s: ["Lean your back against a wall, feet a foot or two in front of you, legs straight.", "The further your feet are from the wall, the harder it is."],
     r: ["Lift your toes and the front of your feet as high as you can, keeping your heels down.", "Lower slowly. 15–25 reps."],
@@ -651,13 +797,13 @@ const GUIDE_ALWAYS = "Stop if you feel sharp or joint pain. Muscle burn is fine;
 /* ============================== Joints, day notes, exercise advice ============================== */
 // How much each exercise loads each joint (0–1). Unlisted = ~0.
 const JOINT = {
-  knee: { step_up: .6, nordic: .4, wall_sit: .25, sl_rdl: .2, squat: 1, front_squat: 1, goblet: .8, split_squat: 1, lunge: 1, leg_curl: .4, deadlift: .4, kb_swing: .3, rdl: .2, hip_thrust: .2, calf: .1 },
-  lowerBack: { farmer: .3, suitcase: .3, bird_dog: .1, sl_rdl: .4, glute_bridge: .2, deadlift: 1, rdl: .9, bb_row: .8, back_ext: .8, squat: .7, kb_swing: .7, ab_wheel: .6, front_squat: .5, situp: .5, twist: .5, ohp: .4, goblet: .3, leg_raise: .3, hip_thrust: .3, lunge: .3, split_squat: .3, db_row: .3, shrug: .2 },
-  shoulder: { ext_rot: .2, pike_pushup: .8, floor_press: .5, ohp: 1, db_ohp: 1, dip: 1, bench: .8, incline_db: .8, db_fly: .8, db_bench: .7, lateral: .6, pullup: .6, tri_oh: .6, chinup: .5, pulldown: .5, pushup: .5, ab_wheel: .5, side_plank: .4, skull: .3, bb_row: .3, db_row: .3, inv_row: .3, rev_fly: .3, squat: .3, front_squat: .3, face_pull: .2, plank: .2 },
-  elbow: { wrist_curl: .2, rev_wrist: .2, floor_press: .4, pike_pushup: .3, skull: 1, tri_oh: .9, bb_curl: .7, dip: .7, pushdown: .6, db_curl: .6, chinup: .6, hammer: .5, pullup: .5, bench: .4, pushup: .4, pulldown: .4, ohp: .3 },
-  wrist: { farmer: .2, suitcase: .2, wrist_curl: .3, rev_wrist: .3, pike_pushup: .6, floor_press: .4, front_squat: .9, pushup: .7, bb_curl: .6, bench: .5, dip: .4, skull: .4, ohp: .4, db_bench: .3, plank: .3, side_plank: .3 },
-  hip: { step_up: .4, copenhagen: .3, sl_rdl: .5, glute_bridge: .3, lunge: .8, split_squat: .8, squat: .6, kb_swing: .6, front_squat: .5, hip_thrust: .5, deadlift: .5, rdl: .5, leg_raise: .5, situp: .4 },
-  ankle: { tib_raise: .2, bk_calf: .6, step_up: .2, sl_calf: .5, sl_rdl: .3, calf: .8, lunge: .6, split_squat: .5, squat: .4, goblet: .4, front_squat: .4 },
+  knee: { bw_squat: .5, bw_split: .7, bw_bulgarian: .8, chair_squat: 1, sl_bridge: .1, slide_curl: .3, step_up: .6, nordic: .4, wall_sit: .25, sl_rdl: .2, squat: 1, front_squat: 1, goblet: .8, split_squat: 1, lunge: 1, leg_curl: .4, deadlift: .4, kb_swing: .3, rdl: .2, hip_thrust: .2, calf: .1 },
+  lowerBack: { bw_squat: .1, bw_split: .1, bw_bulgarian: .2, chair_squat: .2, sl_bridge: .2, slide_curl: .2, inv_row: .1, inv_row_feet: .1, prone_ytw: .2, archer_pushup: .2, farmer: .3, suitcase: .3, bird_dog: .1, sl_rdl: .4, glute_bridge: .2, deadlift: 1, rdl: .9, bb_row: .8, back_ext: .8, squat: .7, kb_swing: .7, ab_wheel: .6, front_squat: .5, situp: .5, twist: .5, ohp: .4, goblet: .3, leg_raise: .3, hip_thrust: .3, lunge: .3, split_squat: .3, db_row: .3, shrug: .2 },
+  shoulder: { incline_pushup: .3, pushup_feet: .6, archer_pushup: .8, diamond_pushup: .5, pike_feet: .9, inv_row_bent: .2, inv_row_feet: .4, neg_pullup: .6, band_row: .2, band_apart: .2, prone_ytw: .2, ext_rot: .2, pike_pushup: .8, floor_press: .5, ohp: 1, db_ohp: 1, dip: 1, bench: .8, incline_db: .8, db_fly: .8, db_bench: .7, lateral: .6, pullup: .6, tri_oh: .6, chinup: .5, pulldown: .5, pushup: .5, ab_wheel: .5, side_plank: .4, skull: .3, bb_row: .3, db_row: .3, inv_row: .3, rev_fly: .3, squat: .3, front_squat: .3, face_pull: .2, plank: .2 },
+  elbow: { incline_pushup: .3, pushup_feet: .4, archer_pushup: .6, diamond_pushup: .7, pike_feet: .4, inv_row: .3, inv_row_bent: .2, inv_row_feet: .4, neg_pullup: .6, band_row: .2, wrist_curl: .2, rev_wrist: .2, floor_press: .4, pike_pushup: .3, skull: 1, tri_oh: .9, bb_curl: .7, dip: .7, pushdown: .6, db_curl: .6, chinup: .6, hammer: .5, pullup: .5, bench: .4, pushup: .4, pulldown: .4, ohp: .3 },
+  wrist: { incline_pushup: .4, pushup_feet: .7, archer_pushup: .8, diamond_pushup: .7, pike_feet: .7, farmer: .2, suitcase: .2, wrist_curl: .3, rev_wrist: .3, pike_pushup: .6, floor_press: .4, front_squat: .9, pushup: .7, bb_curl: .6, bench: .5, dip: .4, skull: .4, ohp: .4, db_bench: .3, plank: .3, side_plank: .3 },
+  hip: { bw_squat: .3, bw_split: .5, bw_bulgarian: .6, chair_squat: .6, sl_bridge: .3, slide_curl: .2, step_up: .4, copenhagen: .3, sl_rdl: .5, glute_bridge: .3, lunge: .8, split_squat: .8, squat: .6, kb_swing: .6, front_squat: .5, hip_thrust: .5, deadlift: .5, rdl: .5, leg_raise: .5, situp: .4 },
+  ankle: { bw_squat: .3, bw_split: .4, bw_bulgarian: .4, chair_squat: .6, tib_raise: .2, bk_calf: .6, step_up: .2, sl_calf: .5, sl_rdl: .3, calf: .8, lunge: .6, split_squat: .5, squat: .4, goblet: .4, front_squat: .4 },
   neck: { shrug: .6, situp: .6, crunch: .5, w_crunch: .5 },
 };
 const JOINT_CARDIO = {
@@ -755,7 +901,7 @@ function exerciseAdvice(exId, day, ctx) {
   let alts = [];
   if (lvl > 0 && prim.length && !ctx.noAlts) {
     const sub = { ...ctx, noAlts: true };
-    alts = allEx().filter(e => e.id !== exId && !skipped(e.id) && e.pattern !== "care").map(e => {
+    alts = allEx().filter(e => e.id !== exId && offered(e.id) && e.pattern !== "care").map(e => {
       const ov = prim.reduce((a, m) => a + (e.muscles[m] || 0), 0);
       return { e, ov, adv: ov >= .75 ? exerciseAdvice(e.id, day, sub) : { lvl: 9 } };
     }).filter(x => x.adv.lvl < lvl && x.ov >= .75).sort((a, b) => a.adv.lvl - b.adv.lvl || b.ov - a.ov || (b.e.kind === "weight") - (a.e.kind === "weight")).slice(0, 3).map(x => x.e);
@@ -819,7 +965,9 @@ function jointLoad(fromDay, toDay) {
   const cardio = Object.fromEntries(JOINT_ORDER.map(j => [j, 0]));
   for (const x of allDoneSets(x => x.day >= fromDay && x.day <= toDay)) {
     const lf = 1 + (x.st.w || 0) / bwLb(x.day);
-    const reps = x.ex.kind === "time" ? x.st.r / 3 : x.st.r;   // a 30 s hold ≈ 10 reps
+    let reps = x.ex.kind === "time" ? x.st.r / 3 : x.st.r;   // a 30 s hold ≈ 10 reps
+    // Away sessions reach the same effort with more, lighter reps, so reps past 8 count half; otherwise every trip would read as a spike
+    if (S.sessions[x.day]?.away && x.ex.kind === "bodyweight" && reps > 8) reps = 8 + (reps - 8) / 2;
     for (const j of JOINT_ORDER) { const s = JOINT[j]?.[x.ex.id] || 0; if (s) { const v = s * reps * lf; out[j] += v; by[j][x.ex.name] = (by[j][x.ex.name] || 0) + v; } }
   }
   for (const a of S.cardio) {
@@ -1261,12 +1409,16 @@ function progression(exId, beforeDay) {
   if (!h.length) h = historyFor(exId, beforeDay).filter(x => !x.e.slow);
   if (!h.length) h = historyFor(exId, beforeDay);
   if (!h.length) return null;
+  h = samePlace(h, beforeDay);
   const last = h[h.length - 1];
   const ex = exById(exId);
   const allDone = last.e.sets.every(s => s.done);
   const top = Math.max(...last.e.sets.map(s => s.w || 0));
   if (ex.kind !== "weight") {
-    const reps = Math.max(...doneSets(last.e).map(s => s.r));
+    const reps = Math.max(...doneSets(last.e).map(s => carrySet(s, last.day, exId, beforeDay).r));
+    const step = isAway() && awayStep(exId);
+    if (step && toppedOut(last.e, step)) { const to = awayNext(exId);
+      return { text: `Last: ${last.e.sets.length}×${reps}, the top of the range. ${to ? `Next step: ${exById(to).name.toLowerCase()}. Or stay` : "Stay"} here and lower over 3 seconds${to ? "" : exId === "band_row" ? ", or hold the band shorter" : ", or wear a loaded backpack and log its weight"}.`, last }; }
     if (allDone && last.e.effort !== "hard") return { text: `Last: ${last.e.sets.length}×${reps}${ex.kind === "time" ? "s" : ""}. Add ${ex.kind === "time" ? "5s" : "1–2 reps"} per set.`, last };
     return { text: `Last: ${last.e.sets.length}×${reps}${ex.kind === "time" ? "s" : ""}. Repeat it and own it.`, last };
   }
@@ -1445,7 +1597,7 @@ function droppedLifts(day) {
   for (const x of allDoneSets(x => x.day < day && x.day >= addDays(day, -REGULAR_SPAN))) (seen[x.ex.id] ||= new Set()).add(x.day);
   const scheduled = autoMode() ? new Set() : new Set(Object.values(S.routines).flatMap(r => r.items.map(i => i.ex)));
   return Object.entries(seen).map(([id, days]) => ({ id, n: days.size, gap: daysBetween([...days].sort().pop(), day) }))
-    .filter(x => x.gap >= DROP_AFTER && (x.n >= REGULAR_DAYS || isFav(x.id)) && !subOf(x.id) && !isCare(x.id) && !scheduled.has(x.id) && !skipped(x.id) && canDo(x.id))
+    .filter(x => x.gap >= DROP_AFTER && (x.n >= REGULAR_DAYS || isFav(x.id)) && !subOf(x.id) && !isCare(x.id) && !scheduled.has(x.id) && offered(x.id) && canDo(x.id))
     .sort((a, b) => b.gap - a.gap);
 }
 function deloadDue(day) {
@@ -1468,7 +1620,7 @@ function deloadDay(day) { return !!(S.sessions[day]?.deload || deloadOn(day)); }
 function deloadPlan(exId, day, n, rBase) {
   const L = progression(exId, day)?.last; if (!L) return null;
   const ex = exById(exId), src = doneSets(L.e);
-  const top = Math.max(...src.map(s => s.w || 0)), maxR = Math.max(...src.map(s => s.r || 0));
+  const from = src.map(s => carrySet(s, L.day, exId, day)), top = Math.max(...from.map(s => s.w)), maxR = Math.max(...from.map(s => s.r));
   const w = ex.kind === "weight" ? deloadWeight(top, ex.inc) : top;
   const r = ex.kind === "weight" ? (rBase || L.e.rLo || maxR) : Math.max(1, Math.round(maxR * 2 / 3));
   return { n: n || Math.ceil(src.length / 2), w, r, top, last: L };
@@ -1677,7 +1829,9 @@ function planDay(day) {
     if (backHurts && /\brow\b/i.test(c.title)) return { kind: "cardio", mins: c.mins, title: "Easy walk or bike", note: c.mins + " min. Rowing loads the lower back; skip it until it settles." };
     return c;
   };
-  const lastR = lastLift && routineOf(lastLift);
+  // The rotation picks up after the last routine done at home
+  let lastHome = lastLift; for (let i = 1; i <= 60 && lastHome && S.sessions[lastHome]?.away; i++) lastHome = Object.keys(S.sessions).filter(k => k < lastHome && liftedOn(k)).sort().pop() || null;
+  const lastR = lastHome && routineOf(lastHome);
   const start = lastR && rotation.includes(lastR.id) ? (rotation.indexOf(lastR.id) + 1) % rotation.length : 0;
   const order = rotation.map((_, i) => S.routines[rotation[(start + i) % rotation.length]]);
 
@@ -1710,9 +1864,9 @@ function planDay(day) {
   else if (b2bNo) {
     p = cardioShort ? cardioPickSafe() : { kind: "rest", title: "Rest or light mobility", note: "Cardio is already on target this week." };
     why.push(b2bNo);
-  } else if (liftDays.length < wk.lifts && (order.length || autoMode())) {
+  } else if (liftDays.length < wk.lifts && (order.length || builtDaily())) {
     const ok = r => !blockedIn(r).length;
-    const built = autoMode() ? buildSession(day) : null;
+    const built = builtDaily() ? buildSession(day) : null;
     // The day after a lift, only sessions that rest yesterday's muscles: routines with no main lift on them, or a built session with 2+ main lifts left
     const cands = worked ? order.filter(r => !r.items.some(it => hitsWorked(it.ex, worked).length)) : order;
     // No split only when yesterday's muscles are what emptied it (a slot lost to gear or your skip list isn't yesterday's fault)
@@ -1786,7 +1940,8 @@ function adaptRoutine(r, day) {
     }
     const adv = exerciseAdvice(ex, day, ctx);
     if (adv.lvl >= 2) {
-      const alt = adv.alts.find(a => canDo(a.id) && !items.some(x => x.ex === a.id) && !r.items.some(x => x.ex === a.id));
+      const own = isAway() && nextInMove(ex, day, ctx);   // away: your own step on that movement's ladder
+      const alt = [...(own ? [exById(own)] : []), ...adv.alts].find(a => canDo(a.id) && !items.some(x => x.ex === a.id) && !r.items.some(x => x.ex === a.id));
       if (!alt) { changes.push(`Dropped <b>${esc(exById(ex).name)}</b> (${esc(adv.reasons[0])}, no good swap)`); continue; }
       changes.push(`<b>${esc(exById(ex).name)}</b> → <b>${esc(alt.name)}</b> (${esc(adv.reasons[0])})`);
       ex = alt.id;
@@ -1800,7 +1955,8 @@ function adaptRoutine(r, day) {
       sets--;
     }
     const sameKind = E.kind === exById(it.ex).kind;
-    items.push({ ex, sets, r: sameKind ? it.r : E.kind === "time" ? 30 : 8, rHi: sameKind ? it.rHi : E.kind === "time" ? 45 : 12, w: ex === it.ex ? it.w : 0, ...(it.care && ex === it.ex ? { care: true } : {}) });
+    const step = isAway() && ex !== it.ex && awayStep(ex);
+    items.push({ ex, sets, ...(step ? { r: step.r, rHi: step.rHi } : { r: sameKind ? it.r : E.kind === "time" ? 30 : 8, rHi: sameKind ? it.rHi : E.kind === "time" ? 45 : 12 }), w: ex === it.ex ? it.w : 0, ...(it.care && ex === it.ex ? { care: true } : {}) });
     count(ex, sets);
   }
   // A compound movement a level behind the others goes first, while you're fresh (arms stay at the end)
@@ -1832,7 +1988,7 @@ function adaptRoutine(r, day) {
     for (const m of gaps) {
       if (added >= 2 || total >= base + 6) break;
       const gap = need(m); if (gap < 2) continue;
-      const pick = allEx().filter(e => (e.muscles[m] || 0) >= 1 && e.pattern !== "care" && canDo(e.id) && !skipped(e.id) && !items.some(x => x.ex === e.id) && !hitsWorked(e.id, rest).length && exerciseAdvice(e.id, day, { ...ctx, noAlts: true }).lvl === 0)
+      const pick = allEx().filter(e => (e.muscles[m] || 0) >= 1 && e.pattern !== "care" && canDo(e.id) && offered(e.id) && !items.some(x => x.ex === e.id) && !hitsWorked(e.id, rest).length && exerciseAdvice(e.id, day, { ...ctx, noAlts: true }).lvl === 0)
         .sort((a, b) => isFav(b.id) - isFav(a.id) || (used[b.id] || 0) - (used[a.id] || 0) || Object.keys(a.muscles).length - Object.keys(b.muscles).length)[0];
       if (!pick) continue;
       const n = Math.min(3, Math.ceil(gap));
@@ -1881,6 +2037,7 @@ function coreType(exId) {
 }
 const SMALL_MUSCLES = new Set(["calves", "sideDelt", "rearDelt", "forearms", "abs", "obliques"]);
 function autoMode() { return S.settings.week?.mode === "auto"; }
+function builtDaily() { return autoMode() || isAway(); }   // routines are written for your gear at home
 
 /* ---------- Exercise preferences (settings.prefs) ----------
    order: { [movement]: [exId…] }  your ranking inside each movement; balanced sessions take the first one you can do.
@@ -1897,7 +2054,59 @@ async function setPrefs(fn) {
   const p = JSON.parse(JSON.stringify(prefs())); fn(p);
   S.settings = { ...S.settings, prefs: p }; render(); await saveDoc("settings/main", S.settings);
 }
-function subOf(exId) { return Object.keys(SLOT_SUBS).find(k => SLOT_SUBS[k][1].includes(exId)) || null; }
+function subOf(exId) { return Object.keys(SLOT_SUBS).find(k => SLOT_SUBS[k][1].includes(exId) || AWAY_LADDER[k].some(x => x.id === exId) || AWAY_OTHER[k]?.id === exId) || null; }
+/* Bodyweight versions of each movement, easiest first. from: the strength level (levelScore: 1 beginner … 5 elite) that starts
+   there. These are judgment calls, not measured norms: the reps and effort you log move you from then on. r–rHi: the rep range. */
+const AWAY_LADDER = {
+  squat:  [{ id: "bw_squat", from: 0, r: 12, rHi: 20 }, { id: "bw_split", from: 1, r: 8, rHi: 15 }, { id: "bw_bulgarian", from: 2, r: 8, rHi: 15 }, { id: "chair_squat", from: 3.5, r: 5, rHi: 10 }],
+  hinge:  [{ id: "glute_bridge", from: 0, r: 12, rHi: 20 }, { id: "sl_rdl", from: 1, r: 8, rHi: 15 }, { id: "sl_bridge", from: 2, r: 8, rHi: 15 }, { id: "slide_curl", from: 3, r: 6, rHi: 12 }],
+  hpress: [{ id: "incline_pushup", from: 0, r: 8, rHi: 15 }, { id: "pushup", from: 1.3, r: 8, rHi: 15 }, { id: "pushup_feet", from: 2, r: 8, rHi: 15 }, { id: "archer_pushup", from: 3.5, r: 6, rHi: 12 }],
+  vpress: [{ id: "pike_pushup", from: 0, r: 6, rHi: 12 }, { id: "pike_feet", from: 2.5, r: 5, rHi: 12 }],
+  hpull:  [{ id: "inv_row_bent", from: 0, r: 8, rHi: 15 }, { id: "inv_row", from: 1.5, r: 8, rHi: 15 }, { id: "inv_row_feet", from: 2.5, r: 6, rHi: 12 }],
+  vpull:  [{ id: "neg_pullup", from: 0, r: 3, rHi: 6 }, { id: "chinup", from: 1.3, r: 4, rHi: 10 }, { id: "pullup", from: 2, r: 4, rHi: 10 }],
+};
+const AWAY_OTHER = { hpull: { id: "band_row", r: 12, rHi: 20 } };   // no place on the ladder: used when the rest can't be done
+function awayStep(exId) { for (const k in AWAY_LADDER) { const x = [...AWAY_LADDER[k], AWAY_OTHER[k]].find(x => x?.id === exId); if (x) return x; } return null; }
+function awayNext(exId) { const l = Object.values(AWAY_LADDER).find(l => l.some(x => x.id === exId)); return l?.[l.findIndex(x => x.id === exId) + 1]?.id || null; }
+// Every set at the top of the ladder's range without grinding: ready for the next step
+function toppedOut(e, step) { return e.effort !== "hard" && e.sets.every(s => s.done && s.r >= step.rHi); }
+// Where you are on a movement's ladder: from your last away session, or before that from your strength level
+function awayRung(sub, day) {
+  const L = AWAY_LADDER[sub];
+  // Easier on purpose (an aching joint, a one-off swap, the slow version) says nothing about your step
+  const last = L.flatMap((x, i) => historyFor(x.id, day, true).filter(h => S.sessions[h.day].away && !h.e.eased && !h.e.slow && h.day > addDays(day, -180)).map(h => ({ ...h, i })))
+    .sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : b.i - a.i)[0];
+  if (last) {
+    if (toppedOut(last.e, L[last.i])) return Math.min(L.length - 1, last.i + 1);
+    const best = Math.max(...doneSets(last.e).map(s => plainReps(s, last.day)));
+    return best < L[last.i].r && last.e.effort !== "easy" ? Math.max(0, last.i - 1) : last.i;
+  }
+  const own = sub === "vpull" ? ["pullup", "chinup"].map(id => liftLevel(id, day)).filter(Boolean).sort((a, b) => b.score - a.score)[0] : null;
+  const best = own || strengthLevels(day).groups.find(g => g.k === SLOT_SUBS[sub][2])?.best;
+  const score = best ? best.score + (best.capped ? .5 : 0) : isNewcomer(day) ? .5 : 1.5;   // a level capped by your weights is a minimum
+  return L.reduce((a, x, i) => score >= x.from ? i : a, 0);
+}
+// Below your step on this day? Marked on the entry (eased) when it's added
+function isEased(exId, day) { const k = subOf(exId), i = k ? AWAY_LADDER[k].findIndex(x => x.id === exId) : -1; return i >= 0 && placeAway(day) && i < awayRung(k, day); }
+// A movement's exercises in the order to try them: your order at home; away, your step, then easier ones, then harder ones
+function movesFor(sub, day, used) {
+  if (!isAway()) return ranked(sub, used);
+  const L = AWAY_LADDER[sub].map(x => x.id), at = awayRung(sub, day);
+  return [L[at], ...L.slice(0, at).reverse(), ...L.slice(at + 1), ...(AWAY_OTHER[sub] ? [AWAY_OTHER[sub].id] : [])];
+}
+// Away sessions don't carry home loads over, and the reverse: which kind of session this exercise's last numbers should come from
+function samePlace(rows, day) {
+  if (!rows.some(x => x.e.sets.some(s => s.w > 0))) return rows;
+  const here = rows.filter(x => !!S.sessions[x.day]?.away === placeAway(day));
+  return here.length ? here : rows;
+}
+// A set to repeat from your last session. Away, a home set with added load becomes its bodyweight equivalent (Epley)
+function plainReps(st, day) { const bw = bwLb(day), r = st.r || 0; return st.w ? Math.max(r, Math.floor(30 * ((bw + st.w) / bw * (1 + r / 30) - 1))) : r; }
+function carrySet(st, lastDay, exId, day) {
+  const w = st.w || 0, r = st.r || 0;
+  if (!w || !placeAway(day) || S.sessions[lastDay]?.away || exById(exId).kind !== "bodyweight") return { w, r };
+  return { w: 0, r: plainReps(st, lastDay) };
+}
 // The skip that applies: the exercise's own, else its movement's
 function skipOf(exId) { const sk = prefs().skip, s = subOf(exId); return sk[exId] || (s && sk["move:" + s]) || null; }
 function skipped(exId) { return !!skipOf(exId); }
@@ -1940,14 +2149,14 @@ function reorder(p, sub, exId, d) {
 // Your next choice in a movement after exId: one you can do, haven't skipped, and isn't off-limits today
 function nextInMove(exId, day, ctx = adviceCtx(day)) {
   const sub = subOf(exId); if (!sub) return null;
-  return ranked(sub).find(id => id !== exId && !skipped(id) && canDo(id) && exerciseAdvice(id, day, { ...ctx, noAlts: true }).lvl < 2) || null;
+  return movesFor(sub, day).find(id => id !== exId && !skipped(id) && canDo(id) && exerciseAdvice(id, day, { ...ctx, noAlts: true }).lvl < 2) || null;
 }
 // Exercises that work the same main muscles, best fit first (no skipped ones)
 function similarEx(exId, day, ctx = adviceCtx(day), n = 4) {
   const prim = Object.entries(exById(exId).muscles).filter(([, w]) => w >= .75).map(([m]) => m);
   if (!prim.length) return [];
   const sub = { ...ctx, noAlts: true };
-  return allEx().filter(e => e.id !== exId && !skipped(e.id) && canDo(e.id) && e.pattern !== "care").map(e => ({ e, ov: prim.reduce((a, m) => a + (e.muscles[m] || 0), 0) }))
+  return allEx().filter(e => e.id !== exId && offered(e.id) && canDo(e.id) && e.pattern !== "care").map(e => ({ e, ov: prim.reduce((a, m) => a + (e.muscles[m] || 0), 0) }))
     .filter(x => x.ov >= .75).map(x => ({ ...x, lvl: exerciseAdvice(x.e.id, day, sub).lvl })).filter(x => x.lvl < 2)
     .sort((a, b) => a.lvl - b.lvl || b.ov - a.ov || isFav(b.e.id) - isFav(a.e.id)).slice(0, n).map(x => x.e);
 }
@@ -1966,14 +2175,16 @@ function buildSession(day) {
   // Last day a movement was trained. A balanced session records its main slots (session.slots), so its accessories
   // (a single-leg RDL on a squat day) don't count as that movement's turn.
   const lastOn = sub => { let best = null;
-    for (const x of allDoneSets(x => x.day < day && SLOT_SUBS[sub][1].includes(x.ex.id))) {
+    for (const x of allDoneSets(x => x.day < day && subOf(x.ex.id) === sub)) {
       const sl = S.sessions[x.day]?.slots;
       if ((!sl || sl.includes(sub)) && (!best || x.day > best)) best = x.day;
     }
     return best; };
   // Your routines' numbers for an exercise, when it's in one; otherwise defaults by kind and role
   const fromRoutine = id => { for (const r of Object.values(S.routines)) { const it = r.items.find(i => i.ex === id); if (it) return it; } return null; };
+  const away = isAway();
   const numbers = (id, main) => {
+    const step = away && awayStep(id); if (step) return { sets: main ? 3 : 2, r: step.r, rHi: step.rHi };
     const it = fromRoutine(id), E = exById(id);
     if (it) return { sets: it.sets, r: it.r, rHi: it.rHi || it.r };
     if (E.kind === "time") return { sets: 2, r: 30, rHi: 45 };
@@ -1984,8 +2195,16 @@ function buildSession(day) {
   };
   const lagK = new Set(strengthLevels(day).groups.filter(g => g.lag).map(g => g.k));
   const ok = (id, maxLvl) => canDo(id) && exerciseAdvice(id, day, { ...ctx, noAlts: true }).lvl <= maxLvl;
-  const pickIn = (sub, maxLvl) => ranked(sub, used).find(id => !skipped(id) && ok(id, maxLvl) && fresh(id));
-  const pickIn0 = sub => ranked(sub, used).find(id => !skipped(id) && ok(id, 1)) || SLOT_SUBS[sub][1][0];
+  const moves = Object.fromEntries(Object.keys(SLOT_SUBS).map(sub => [sub, movesFor(sub, day, used)]));
+  // Away, a joint that isn't happy moves you to the easier step that loads it least
+  const jointRisk = id => exerciseAdvice(id, day, { ...ctx, noAlts: true }).tendon ? Math.max(...JOINT_ORDER.map(j => (JOINT[j]?.[id] || 0) * Math.max(ctx.issues.find(i => i.k === "joint:" + j)?.sev || 0, ctx.jr?.[j]?.ratio > 1.5 ? 1 : 0))) : 0;
+  const pickIn = (sub, maxLvl) => {
+    const can = moves[sub].filter(id => !skipped(id) && ok(id, maxLvl) && fresh(id));
+    if (!away || !can.length || !jointRisk(can[0])) return can[0];
+    const L = AWAY_LADDER[sub].map(x => x.id), at = L.indexOf(can[0]);
+    return can.filter(id => L.includes(id) && L.indexOf(id) <= at).reduce((a, id) => jointRisk(id) < jointRisk(a) ? id : a, can[0]);
+  };
+  const pickIn0 = sub => moves[sub].find(id => !skipped(id) && ok(id, 1)) || moves[sub][0];
   const tired = id => Object.entries(exById(id).muscles).some(([m, w]) => w >= 1 && readiness(ctx.fat[m]) === "fat");
   for (const pair of SESSION_SLOTS) {
     const opts = pair.map(sub => {
@@ -1996,11 +2215,12 @@ function buildSession(day) {
     }).sort((a, b) => b.score - a.score);
     const o = opts[0];
     if (!o.id) {
-      if (avoid && pair.some(sub => ranked(sub, used).some(id => !skipped(id) && ok(id, 1)))) {
+      if (avoid && pair.some(sub => moves[sub].some(id => !skipped(id) && ok(id, 1)))) {
         const ms = [...new Set(pair.flatMap(sub => avoidHits(pickIn0(sub))))], y = ms.filter(m => worked?.has(m)), so = ms.filter(m => !worked?.has(m));
         y.forEach(m => rested.worked.add(m)); so.forEach(m => rested.sore.add(m));
         why.push(`${pair.map(sub => SLOT_SUBS[sub][0].toLowerCase()).join(" and ")}: rested today, ${[y.length && `since you worked ${muscleList(y)} yesterday`, so.length && `to spare your sore ${muscleList(so)}`].filter(Boolean).join(" and ")}`);
-      }
+      } else if (away && pair.includes("hpull") && !pair.some(sub => moves[sub].some(canDo)))
+        why.push("no rows or pull-ups: you have nothing to pull on. A sturdy table, a playground bar or a band would fix that; otherwise the plan catches up on pulling at home");
       continue;
     }
     picked.push(o.sub);
@@ -2017,8 +2237,9 @@ function buildSession(day) {
   };
   for (const it of items) for (const [m, w] of Object.entries(exById(it.ex).muscles)) if (proj[m] != null) proj[m] += w * it.sets;
   const lastDone = {}; for (const x of allDoneSets(x => x.day < day)) if (!(lastDone[x.ex.id] >= x.day)) lastDone[x.ex.id] = x.day;
-  const mainIds = new Set(picked.flatMap(k => SLOT_SUBS[k][1]));   // no goblet squat after a split squat: a second helping of the same movement isn't an accessory
-  const free = id => !items.some(x => x.ex === id) && !mainIds.has(id) && !skipped(id) && ok(id, 0) && fresh(id);
+  const mainIds = new Set(picked.flatMap(k => [...SLOT_SUBS[k][1], ...moves[k]]));   // no goblet squat after a split squat: a second helping of the same movement isn't an accessory
+  const free = id => !items.some(x => x.ex === id) && !mainIds.has(id) && offered(id) && ok(id, 0) && fresh(id)
+    && (!away || !subOf(id) || pickIn(subOf(id), 0) === id);   // away, another movement only at your own step
   // Its main muscles are fresh enough, and these sets keep them inside the weekly range
   const room = (id, sets) => Object.entries(exById(id).muscles).every(([m, w]) => w < 1 || proj[m] == null || (readiness(ctx.fat[m]) !== "fat" && proj[m] + sets <= MUSCLES[m].hi));
   const lname = id => esc(exById(id).name.toLowerCase());
@@ -2063,7 +2284,7 @@ function buildSession(day) {
   if (care) { items.push({ ex: care.ex, ...care.n, w: 0, care: true }); why.push(care.line); }
   // Every main movement rested: what's left is core and small-muscle work, so say that rather than "Balanced"
   const restedAny = rested.worked.size + rested.sore.size > 0;
-  const name = picked.length ? (picked.length < SESSION_SLOTS.length && restedAny ? "Split: " : "Full body: ") + picked.map((k, i) => i ? SLOT_SUBS[k][0].toLowerCase() : SLOT_SUBS[k][0]).join(", ")
+  const name = picked.length ? (away ? "Away: " : picked.length < SESSION_SLOTS.length && restedAny ? "Split: " : "Full body: ") + picked.map((k, i) => i ? SLOT_SUBS[k][0].toLowerCase() : SLOT_SUBS[k][0]).join(", ")
     : items.length ? "Light day: core and accessories" : AUTO.name;
   return { ...AUTO, name, items, why, slots: picked, rested: { worked: [...rested.worked], sore: [...rested.sore] } };
 }
@@ -2143,7 +2364,7 @@ function coach(day) {
   // A new block after a deload: a chance to change a main lift (balanced sessions), and to bring back what you set aside
   if (isToday && !dl) {
     const nb = newBlock(day);
-    if (nb && autoMode() && prefs().block !== nb.end) {
+    if (nb && autoMode() && !isAway() && prefs().block !== nb.end) {
       const rows = blockOffers(day);
       if (rows.length) msgs.push({ k: "ask", lvl: "info", ic: "↻", t: `${srcBtn("variety")} <b>New block.</b> A good time to change a main lift for variety; whatever you pick, you keep for the block so progress can build.
         <div class="blockrows">${rows.map(o => `<div><span class="small"><b>${SLOT_SUBS[o.sub][0]}:</b> ${esc(exById(o.cur).name)}</span> ${o.alts.map(a => `<button class="chipbtn" data-act="prefer" data-sub="${o.sub}" data-id="${esc(a)}">Try ${esc(exById(a).name)}</button>`).join("")}</div>`).join("")}</div>
@@ -2271,7 +2492,7 @@ function coach(day) {
   }
 
   // 8. Stalls
-  if (!dl) for (const ex of stalledLifts(day)) {
+  if (!dl && !isAway()) for (const ex of stalledLifts(day)) {
     // Changing the variation is the other standard fix: your next choice in the movement, else the closest exercise
     const to = isToday && (nextInMove(ex.id, day) || similarEx(ex.id, day)[0]?.id);
     msgs.push({ k: to ? "ask" : "week", id: "stall:" + ex.id, lvl: "info", t: `<b>${esc(ex.name)}</b> hasn't moved in 3 weeks. Try a lighter week, change the rep range, or swap it for a while.${to ? `
@@ -2309,7 +2530,7 @@ function coach(day) {
   for (const x of allDoneSets()) usedCount[x.ex.id] = (usedCount[x.ex.id] || 0) + 1;
   const exSuggest = [], restNow = workedYesterday(day);
   for (const g of gaps) {
-    const cands = allEx().filter(e => canDo(e.id) && !skipped(e.id) && (e.muscles[g.m] || 0) >= 1 && !hitsWorked(e.id, restNow).length && Object.entries(e.muscles).every(([m, w]) => w < .75 || readiness(fatNow[m]) !== "fat"));
+    const cands = allEx().filter(e => canDo(e.id) && offered(e.id) && (e.muscles[g.m] || 0) >= 1 && !hitsWorked(e.id, restNow).length && Object.entries(e.muscles).every(([m, w]) => w < .75 || readiness(fatNow[m]) !== "fat"));
     cands.sort((a, b) => isFav(b.id) - isFav(a.id) || (usedCount[b.id] || 0) - (usedCount[a.id] || 0));
     const pick = cands.find(c => !exSuggest.includes(c));
     if (pick) exSuggest.push(pick);
@@ -2407,7 +2628,7 @@ const MOBILITY = [
   ["Dead hang", "2 × 20–30 s", "Hang from the bar with your shoulders relaxed, breathing slowly.", ["shoulder", "elbow"], "pullupBar"],
 ];
 function mobilityFor(day, n = 6) {
-  const issues = activeIssues(day), jr = jointRatios(day), have = equip().have;
+  const issues = activeIssues(day), jr = jointRatios(day), have = isAway() ? awayHave() : equip().have;
   const sharp = new Set(issues.filter(i => i.k.startsWith("joint:") && i.sev >= 3).map(i => i.k.slice(6)));
   const noted = new Set(issues.filter(i => i.k.startsWith("joint:") && i.sev < 3).map(i => i.k.slice(6)));
   const score = js => js.reduce((a, j) => a + (noted.has(j) ? 10 : 0) + (jr[j]?.ratio > 1.3 ? 5 : 0), 0);
@@ -2667,6 +2888,7 @@ function openElse() {
   const row = (attrs, t, d, pill = "") => `<button class="exrow" ${attrs}><div class="l"><div>${t}</div><div class="small muted">${d}</div></div>${pill || `<span class="chev" aria-hidden="true">›</span>`}</button>`;
   const rows = [];
   if (adapt?.changes.length) rows.push(row(`data-act="routine" data-raw="1" data-id="${esc(p.routine.id)}"`, `${esc(p.routine.name)} as written`, "Without today's adjustments"));
+  if (!isAway()) rows.push(row(`data-act="awaysheet"`, "No gear today", "Bodyweight sessions while you're away from home"));
   if (!p.routine?.auto) {
     const bs = buildSession(day);
     if (bs.items.length) rows.push(row(`data-act="routine" data-id="auto"`, esc(bs.name), bs.items.map(it => esc(exById(it.ex).name)).join(" · ")));
@@ -2679,6 +2901,17 @@ function openElse() {
   $("#sheet").innerHTML = sheetHtml("Something else", (lift ? "" : `<p class="small muted" style="margin:4px 0">The coach suggests ${p.kind === "cardio" ? "cardio" : "rest"} today. Lifting anyway is your call.</p>`) + rows.join(""));
 }
 
+// Away from home: on or off, and what there is to pull on
+function openAway() {
+  const on = isAway(), have = awayHave();
+  $("#sheet").innerHTML = sheetHtml(on ? "Training away" : "No gear today?", `
+    <p style="margin:0">${on ? "Sessions use your bodyweight until you turn this off." : "Turn this on when you travel. Sessions switch to bodyweight versions of the same movements, matched to your strength, and still work around sore muscles and joints."}</p>
+    <div class="label grouphdr">What can you use there?</div>
+    <div class="swaps">${Object.entries(AWAY_GEAR).map(([k, n]) => `<button class="chipbtn${have.includes(k) ? " primary" : ""}" data-act="awaygear" data-k="${k}" aria-pressed="${have.includes(k)}">${have.includes(k) ? "✓ " : ""}${n}</button>`).join("")}</div>
+    <p class="small muted">${have.length ? have.includes("table") ? "Check that the table can't tip or slide before you hang from it." : "" : "None is fine, but then there are no rows or pull-ups."}</p>
+    <p class="small muted">Your weights at home stay as they are, and those lifts pick up where you left them.</p>
+    <button class="btn primary big" data-act="awayset" data-v="${on ? "" : "1"}">${on ? "I'm back home" : "Turn on"}</button>`);
+}
 // The coach's notes on the week, minus the ones you've said "Got it" to in the last 7 days (kept on this device)
 function weekAcks() { try { return JSON.parse(localStorage.getItem("il-week-ack") || "{}"); } catch { return {}; } }
 function weekNotes(c, day) {
@@ -2720,7 +2953,7 @@ function renderToday() {
   }
   const head = `
     <div class="daynav">
-      <div class="d"><h1 class="big">${rel}</h1><div class="small muted">${fmtDay(day, { weekday: "short", month: "short", day: "numeric", ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }) })}${status ? ` · ${status}` : ""}</div></div>
+      <div class="d"><h1 class="big">${rel}</h1><div class="small muted">${fmtDay(day, { weekday: "short", month: "short", day: "numeric", ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }) })}${status ? ` · ${status}` : ""}${isAway() ? ` · <button class="linkbtn" data-act="awaysheet">Away ›</button>` : ""}</div></div>
       ${day !== today ? `<button class="chipbtn primary" data-act="gotoday">Today</button>` : ""}
       <button class="chipbtn" data-act="logsheet">+ Log</button>${gearBtn}
     </div>
@@ -3573,6 +3806,7 @@ function renderSettings() {
         ${row("goal", "Goal", `${esc(F.G.n)} · ${F.kcal.toLocaleString()} kcal · ${F.prot} g protein`)}
         ${row("week", "Week targets", `${wk.lifts} lifts · ${wk.cardio} cardio · ${wk.cardioMin} min · ${cardioTypes().filter(k => k !== "Walk").map(k => esc((CARDIO_TYPES[k] || k).toLowerCase())).join(", ") || "no cardio picked"}`)}
         ${row("sessions", "Sessions", `${autoMode() ? "Balanced, built each day" : "Your routines, in rotation"} · ${rs.length} saved routine${rs.length === 1 ? "" : "s"}`)}
+        <button class="exrow" data-act="awaysheet"><div class="l"><div>Training away</div><div class="small muted">${isAway() ? `On: ${awayHave().map(k => AWAY_GEAR[k].toLowerCase()).join(", ") || "no gear"}` : "Off. Bodyweight sessions for when you travel"}</div></div><span class="chev" aria-hidden="true">›</span></button>
         ${row("equipment", "Equipment", eq.have.map(k => esc(EQUIP[k] || k)).join(", ") || "Nothing picked: bodyweight only")}
         ${row("exercises", "Exercises", `${can} you can do · ${skipN} set aside · ${cs.length} your own`)}
         ${row("about", "About you", `${S.settings.stdSex ? (S.settings.stdSex === "m" ? "Men's" : "Women's") + " standards" : "No strength standards"}${S.settings.birthYear ? ` · born ${S.settings.birthYear}` : ""}${S.settings.heightIn ? ` · ${unit() === "kg" ? fmtHeight(S.settings.heightIn) + " cm" : fmtHeight(S.settings.heightIn) + '"'}` : ""} · ${z2 ? `Zone 2 ${z2.lo}–${z2.hi} bpm` : "Zone 2 not set"}`)}
@@ -3737,7 +3971,7 @@ function prefControls(id) {
   const sub = subOf(id), mv = sub && prefs().skip["move:" + sub];
   if (mv) return `<div class="small muted">Part of ${MOVE_NAMES[sub].toLowerCase()}, which is ${mv.k === "never" ? "on your never list" : "skipped this cycle"}. Change it under Your picks.</div>`;
   const rank = sub ? ranked(sub).indexOf(id) + 1 : 0;
-  return `<div class="prefrow">${skipToggle(id)}${sub ? `<span class="small muted">#${rank} for ${SLOT_SUBS[sub][0].toLowerCase()}</span>`
+  return `<div class="prefrow">${skipToggle(id)}${rank ? `<span class="small muted">#${rank} for ${SLOT_SUBS[sub][0].toLowerCase()}</span>`
     : `<button class="chipbtn ${isFav(id) ? "primary" : ""}" data-act="fav" data-id="${esc(id)}" aria-pressed="${isFav(id)}">♥ Favourite</button>`}</div>${skipNote(id)}`;
 }
 // Setup → Exercises: your order inside each main movement, and everything you've set aside
@@ -3893,13 +4127,13 @@ function openSwap(o) {
   const exId = o.pre || S.sessions[S.day]?.entries?.[o.i]?.ex; if (!exId) return;
   const e = { ex: exId }, tgt = o.pre ? `data-pre="${esc(o.pre)}" data-orig="${esc(o.orig)}" data-rid="${esc(o.rid || "")}"` : `data-i="${o.i}"`;
   const ex = exById(e.ex), sub = subOf(e.ex), ctx = adviceCtx(S.day), actx = { ...ctx, noAlts: true };
-  const same = sub ? ranked(sub).filter(id => id !== e.ex && canDo(id)) : [];
+  const away = isAway(), same = sub ? movesFor(sub, S.day).filter(id => id !== e.ex && canDo(id)) : [];
   const sim = similarEx(e.ex, S.day, ctx, 5).map(x => x.id).filter(id => !same.includes(id));
   const routine = S.routines[o.pre ? o.rid : S.sessions[S.day]?.routine], base = o.pre ? o.orig : exId;
   // "From now on": balanced sessions follow your order; a routine gets the exercise replaced in it
-  const always = sub && autoMode() ? "Balanced sessions will pick it first" : routine?.items.some(x => x.ex === base) ? `Replaces it in ${routine.name}` : null;
+  const always = away ? null : sub && autoMode() ? "Balanced sessions will pick it first" : routine?.items.some(x => x.ex === base) ? `Replaces it in ${routine.name}` : null;
   // In balanced mode "from now on" reorders the movement, so it only makes sense inside the same movement
-  const row = id => { const a = exerciseAdvice(id, S.day, actx), sk = skipOf(id), keep = always && !sk && (!autoMode() || subOf(id) === sub);
+  const row = id => { const a = exerciseAdvice(id, S.day, actx), sk = skipOf(id), keep = always && !sk && (!autoMode() || SLOT_SUBS[sub][1].includes(id));
     return `<div class="swaprow"><div class="l"><div>${esc(exById(id).name)} ${helpBtn(id, exById(id).name)}</div>${sk ? `<div class="small muted">${sk.k === "never" ? "On your never list" : "Skipped this cycle"}</div>` : a.lvl ? `<div class="small" style="color:var(--${a.lvl >= 2 ? "bad" : "warn"})">${esc(a.reasons[0])}</div>` : ""}</div>
       <div class="rowbtns"><button class="chipbtn" data-act="swap" ${tgt} data-id="${esc(id)}">Today</button>${keep ? `<button class="chipbtn" data-act="swapalways" ${tgt} data-id="${esc(id)}">From now on</button>` : ""}</div></div>`; };
   const sk = skipOf(e.ex);
@@ -3907,7 +4141,7 @@ function openSwap(o) {
     <div class="sh"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Swap ${esc(ex.name)}</h2><button class="x iconbtn" data-act="closesheet" aria-label="Close">×</button></div>
     <p class="small muted" style="margin:4px 0 0">${srcBtn("variety")} <b>Today</b> is a one-off: next time the plan is back to normal.${always ? ` <b>From now on:</b> ${esc(always)}.` : ""}</p></div>
     <div class="sb">
-      ${same.length ? `<div class="label grouphdr">${MOVE_NAMES[sub]}, in your order</div>${same.map(row).join("")}` : ""}
+      ${same.length ? `<div class="label grouphdr">${MOVE_NAMES[sub]}, ${away ? "closest step first" : "in your order"}</div>${same.map(row).join("")}` : ""}
       ${sim.length ? `<div class="label grouphdr">Same muscles</div>${sim.map(row).join("")}` : ""}
       ${!same.length && !sim.length ? `<p class="muted">Nothing similar you can do with your gear.</p>` : ""}
       <div class="label grouphdr">Stop suggesting ${esc(ex.name)}</div>
@@ -4068,7 +4302,7 @@ function openHelp(exId, sec = "how", keep) {
   const mus = Object.entries(ex.muscles).sort((a, b) => b[1] - a[1]);
   const chips = mus.map(([m, w]) => `<span class="pill ${w >= .75 ? "good" : "neutral"}">${MUSCLES[m]?.n || m}${w >= .75 ? "" : " (assist)"}</span>`).join("");
   const sect = (title, items, cls = "") => items?.length ? `<h3>${title}</h3><ul class="${cls}">${items.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : "";
-  const gear = missingFor(exId).length ? `<p class="hint info">Needs ${esc(missingFor(exId).join(" and "))}, which isn't in your equipment list (Setup → Equipment) yet.</p>` : "";
+  const gear = missingFor(exId).length ? `<p class="hint info">Needs ${esc(missingFor(exId).join(" and "))}${isAway() ? ", which you don't have while you're away" : ", which isn't in your equipment list (Setup → Equipment) yet"}.</p>` : "";
   let body;
   if (sec === "nums") {
     const t = liftTrend(exId, today);
@@ -4109,7 +4343,7 @@ function newEntry(exId, day) {
   if (dp) return { id: uid(), ex: exId, sets: Array.from({ length: dp.n }, () => ({ w: dp.w, r: dp.r, done: false })), effort: null, dl: { n: dp.n, w: dp.w, r: dp.r },
     ...(dp.last.e.rHi ? { rLo: dp.last.e.rLo, rHi: dp.last.e.rHi } : {}) };
   if (p?.last) {
-    const sets = p.last.e.sets.map(s => ({ w: s.w || 0, r: s.r, done: false }));
+    const sets = p.last.e.sets.map(s => ({ ...carrySet(s, p.last.day, exId, day), done: false }));
     return { id: uid(), ex: exId, sets, effort: null, ...(p.last.e.rHi ? { rLo: p.last.e.rLo, rHi: p.last.e.rHi } : {}) };
   }
   const r = ex.kind === "time" ? 30 : ex.kind === "bodyweight" ? 10 : 8;
@@ -4119,18 +4353,21 @@ function newEntry(exId, day) {
 // Swaps made on the plan card before Start (session.pre = { planned exercise: swap }), for this day only
 // What Start loads for one planned exercise. The plan card shows these same numbers.
 function startNumbers(it, day, dl, trim) {
-  const p = progression(it.ex, day), ex = exById(it.ex), top = p?.last ? Math.max(...p.last.e.sets.map(x => x.w || 0)) : (it.w || 0);
+  const p = progression(it.ex, day), ex = exById(it.ex), from = p?.last?.e.sets.map(x => carrySet(x, p.last.day, it.ex, day)), top = from ? Math.max(...from.map(x => x.w)) : (it.w || 0);
   const dp = dl && deloadPlan(it.ex, day, it.sets, it.r);
   if (dp) return { n: dp.n, w: dp.w, r: dp.r, dp };
   // carry last session's reps forward inside the range; start new lifts at the bottom (and always in a deload)
-  const lastR = p?.last ? Math.max(...p.last.e.sets.map(x => x.r || 0)) : it.r;
+  const lastR = from ? Math.max(...from.map(x => x.r)) : it.r;
   return { n: trim ? Math.max(1, it.sets - 1) : it.sets, w: dl && ex.kind === "weight" ? deloadWeight(top, ex.inc) : top,
     r: dl ? it.r : p?.capped ? p.nextR : p?.resetReps ? it.r : Math.min(it.rHi || lastR, Math.max(it.r, lastR)) };
 }
+// A session belongs to where it was started
+function markAway(s) { if (s.entries.length) return; if (awayOn(s.date)) s.away = true; else delete s.away; }
 function applyPre(items, day) {
   const pre = S.sessions[day]?.pre || {};
   return items.map(it => {
-    const to = pre[it.ex]; if (!to || to === it.ex) return it;
+    const to = pre[it.ex]; if (!to || to === it.ex || (isAway() && !canDo(to))) return it;   // a swap made before Away was turned on
+    const step = isAway() && awayStep(to); if (step) return { ex: to, sets: it.sets, r: step.r, rHi: step.rHi, w: 0, from: it.ex };
     const k = exById(to).kind, same = k === exById(it.ex).kind;
     return { ex: to, sets: it.sets, r: same ? it.r : k === "time" ? 30 : 8, rHi: same ? it.rHi : k === "time" ? 45 : 12, w: 0, from: it.ex };
   });
@@ -4144,6 +4381,8 @@ function swapEntry(i, id) {
     const old = s.entries[i], ne = newEntry(id, S.day);
     if (!historyFor(id, S.day).length) ne.sets = old.sets.map(x => ({ w: 0, r: exById(id).kind === "time" ? 30 : x.r, done: false }));
     if (old.rHi && exById(id).kind === exById(old.ex).kind) { ne.rLo = old.rLo; ne.rHi = old.rHi; }
+    const step = placeAway(S.day) && awayStep(id);
+    if (step) { ne.rLo = step.r; ne.rHi = step.rHi; if (!historyFor(id, S.day).length) ne.sets.forEach(x => x.r = step.r); if (isEased(id, S.day)) ne.eased = true; }
     s.entries[i] = ne;
     // A balanced session remembers which movements it trained: a swap into another movement moves that turn with it
     const fs = subOf(old.ex), ts = subOf(id);
@@ -4192,6 +4431,13 @@ document.addEventListener("click", async ev => {
     case "logsheet": openLog(); break;
     case "bodysheet": openBody(!!b.dataset.focus); break;
     case "elsesheet": openElse(); break;
+    case "awaysheet": openAway(); break;
+    case "awaygear": { const k = b.dataset.k, h = awayHave();
+      S.settings = { ...S.settings, away: { ...(S.settings.away || {}), have: h.includes(k) ? h.filter(x => x !== k) : [...h, k] } }; render(); openAway(); await saveDoc("settings/main", S.settings); break; }
+    case "awayset": { S.settings = { ...S.settings, away: awaySwitch(!!b.dataset.v) }; closeSheet(true);
+      const t = dayKey(new Date()), s = S.sessions[t]; if (s?.pre) { delete s.pre; saveDay(t); }   // today's swaps belonged to the other plan
+      render(); await saveDoc("settings/main", S.settings);
+      toast(isAway() ? "Away: sessions use your bodyweight" : "Welcome home. Your lifts pick up where you left them"); break; }
     case "asknext": S.askI = (S.askI || 0) + 1; render(); break;
     // The workout view: open or close an exercise, pick the set to edit, show an exercise's menu
     case "exopen": { const es = sessionDoc(S.day).entries, k = entryKey(es[i], i); S.exOpen[k] = !entryOpen(es[i], i, es, !S.sessions[S.day].finished); S.exMenu = null; render(); break; }
@@ -4227,7 +4473,7 @@ document.addEventListener("click", async ev => {
       const from = b.dataset.id, to = b.dataset.to, sub = subOf(from), name = exById(to).name;
       const k = (S.sessions[S.day]?.entries || []).findIndex(e => e.ex === from && !e.sets.some(x => x.done));
       if (k >= 0) swapEntry(k, to);
-      if (autoMode() && sub && subOf(to) === sub) { await setPrefs(p => reorder(p, sub, to)); toast(`${name} is your pick for ${SLOT_SUBS[sub][0].toLowerCase()} now`); }
+      if (autoMode() && sub && SLOT_SUBS[sub][1].includes(to)) { await setPrefs(p => reorder(p, sub, to)); toast(`${name} is your pick for ${SLOT_SUBS[sub][0].toLowerCase()} now`); }
       else if (Object.values(S.routines).some(r => r.items.some(x => x.ex === from))) { const n = await replaceInRoutines(from, to); toast(`${name} replaces ${exById(from).name} in ${n === 1 ? "your routine" : n + " routines"}`); }
       else { await setPrefs(p => { p.skip[from] = { k: "cycle", since: S.day }; }); toast(`${exById(from).name} is out until your next deload`); }
       break;
@@ -4260,16 +4506,17 @@ document.addEventListener("click", async ev => {
     case "openroutines": openRoutines(); break;
     case "closesheet": closeSheet(); break;
     case "add": if (S.addFor === "routine") { const ex = exById(b.dataset.id); S.addFor = null; S.rEdit.items.push({ ex: ex.id, sets: 3, r: ex.kind === "time" ? 30 : 8, ...(ex.kind === "time" ? {} : { rHi: 12 }), w: 0 }); openRoutineEditor(); break; }
-      closeSheet(); mutate(s => { s.entries.push(newEntry(b.dataset.id, S.day)); s.finished = false; }); toast(`Added ${exById(b.dataset.id).name}`); break;
+      closeSheet(); mutate(s => { markAway(s); const e = newEntry(b.dataset.id, S.day); if (isEased(e.ex, S.day)) e.eased = true; s.entries.push(e); s.finished = false; }); toast(`Added ${exById(b.dataset.id).name}`); break;
     case "routine": {
       const r = b.dataset.id === "auto" ? buildSession(S.day) : S.routines[b.dataset.id], plan = b.dataset.raw ? { items: r.items, changes: [] } : adaptRoutine(r, S.day), dl = plan.deload;
       const trim = dl ? null : trimReason(S.day); closeSheet();
       const items = applyPre(plan.items, S.day), slots = slotsAfter(r.slots, items);
-      mutate(s => { delete s.pre; if (trim) s.trim = trim; if (dl) { s.deload = true; s.trim = "deload week"; } for (const it of items) { const e = newEntry(it.ex, S.day); const { n, w, r, dp } = startNumbers(it, S.day, dl, trim);
+      mutate(s => { delete s.pre; markAway(s); if (trim) s.trim = trim; if (dl) { s.deload = true; s.trim = "deload week"; } for (const it of items) { const e = newEntry(it.ex, S.day); const { n, w, r, dp } = startNumbers(it, S.day, dl, trim);
         e.sets = Array.from({ length: n }, () => ({ w, r, done: false }));
         if (dp) e.dl = { n: dp.n, w: dp.w, r: dp.r };
         if (it.rHi) { e.rLo = it.r; e.rHi = it.rHi; }
         if (it.care) e.care = true;
+        if (isEased(it.ex, S.day)) e.eased = true;
         s.entries.push(e); } s.routine = r.id; if (slots) s.slots = slots; s.finished = false; });
       toast(`Started ${r.name}${dl ? " as a deload" : plan.changes.length ? ` with ${plan.changes.length} change${plan.changes.length > 1 ? "s" : ""} for today` : ""}${trim ? `, one set lighter (${trim})` : ""}`); break;
     }
@@ -4298,7 +4545,7 @@ document.addEventListener("click", async ev => {
     case "effort": mutate(() => { E().effort = E().effort === b.dataset.v ? null : b.dataset.v; }); break;
     case "addset": mutate(() => { const l = E().sets[E().sets.length - 1]; E().sets.push({ w: l.w, r: l.r, done: false }); }); break;
     case "dlapply": mutate(() => { const d = E().dl || deloadPlan(E().ex, S.day); if (d) E().sets = Array.from({ length: d.n }, () => ({ w: d.w, r: d.r, done: false })); }); toast("Back to the deload sets"); break;
-    case "repeat": mutate(() => { const L = progression(E().ex, S.day).last; E().sets = doneSets(L.e).map(x => ({ w: x.w || 0, r: x.r, done: false })); }); toast("Loaded last time's sets"); break;
+    case "repeat": mutate(() => { const L = progression(E().ex, S.day).last; E().sets = doneSets(L.e).map(x => ({ ...carrySet(x, L.day, E().ex, S.day), done: false })); }); toast("Loaded last time's sets"); break;
     case "weekedit": S.weekEdit = !S.weekEdit; render(); break;
     case "tipok": case "tipsreset": S.settings = { ...S.settings, tipsSeen: act === "tipsreset" ? [] : [...new Set([...(S.settings.tipsSeen || []), b.dataset.k])] }; render(); if (act === "tipsreset") toast("Tips will show again"); await saveDoc("settings/main", S.settings); break;
     case "rmset": mutate(() => { E().sets.pop(); }); break;

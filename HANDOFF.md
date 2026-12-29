@@ -1,7 +1,7 @@
 # Handoff
 
 The single source of truth for what's next: open to-dos, the backlog, and what's deliberately not planned.
-Remove an item once it's done (git history keeps the record). Last updated 2026-12-25.
+Remove an item once it's done (git history keeps the record). Last updated 2026-12-29.
 
 ## Next up
 
@@ -18,7 +18,10 @@ Suggested order on 2026-12-05:
    the plan and Start first and readiness said once, lifts first on Strength, Garmin mornings in the body sheet.
    Checked in tests and headless Chrome with demo data only. Next idea after it: a full-screen workout mode (no tabs,
    strip or title row while training), suggested but not agreed.
-4. **Post sessions to Strava** (see Features). Parked by the user on 2026-12-05 ("keep this for later").
+4. **Try Away mode on a trip (2026-12-29):** bodyweight sessions with no gear, a table, a bar or bands. The starting
+   steps per strength level (`AWAY_LADDER` in app.js) and the new exercises' joint values are judgment calls, so check
+   that the first session isn't far too easy or too hard. Checked in tests and headless Chrome with demo data only.
+5. **Post sessions to Strava** (see Features). Parked by the user on 2026-12-05 ("keep this for later").
 
 Error reports are live (2026-12-05): worker redeployed with `ADMIN_UID` set, and the row shows in Setup for the
 user's account. The first GitHub Actions run passed (237 of 237).

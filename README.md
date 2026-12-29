@@ -6,6 +6,7 @@ Iron Ledger is a lifting log with a coach that plans each day for you: lift, car
 
 - **No food logging.** Calorie and protein targets come from your goal and your weigh-in trend, and adjust every couple of weeks.
 - **Equipment-aware.** Tell it what you own; exercises you can't do are swapped, and when you hit the heaviest load you have, progress moves to reps and tempo.
+- **Works without gear.** Turn on Away when you travel (Today → Something else, or Setup). Sessions switch to bodyweight steps matched to your strength, and your home lifts pick up where you left them.
 - **Notes that matter.** Write "left knee creaky" or "slept badly" and the day's suggestions adjust.
 - **Your data stays yours.** Without an account, everything stays on your device. With one, only you can read it. No ads, no analytics. See the [privacy policy](https://valerio86.github.io/iron-ledger/privacy.html).
 

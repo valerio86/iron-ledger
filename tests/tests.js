@@ -1065,6 +1065,106 @@ function run() {
     openBody(); const sh = document.getElementById("sheet"); ok(sh.textContent.includes("Last 7 mornings")); sh.innerHTML = ""; S.liveSheet = null;
   }));
 
+  /* Training away from home */
+  const away = (have = [], more = {}) => ({ unit: "lb", stdSex: "m", ...more, away: { on: true, have } });
+  const awaySess = (day, ...entries) => ({ [day]: { date: day, entries, away: true, routine: "auto" } });
+  const bw160 = { [ago(1)]: { weightLb: 160 } };
+  const ids = b => b.items.map(x => x.ex);
+  test("away: only gear-free exercises, never one logged by weight, and it says why there's no pulling", () => scene({ settings: away(), health: bw160 }, () => {
+    const b = buildSession(today); ok(b.items.length >= 3, "too short"); for (const id of ids(b)) { ok(canDo(id), id); ok(exById(id).kind !== "weight", id); }
+    ok(b.why.some(w => w.includes("nothing to pull on"))); ok(b.name.startsWith("Away: ")); ok(!ids(b).some(id => ["hpull", "vpull"].includes(subOf(id))));
+  }));
+  test("away: a table brings rows, a bar pull-ups, a band the band row", () => {
+    for (const [g, sub] of [["table", "hpull"], ["pullupBar", "vpull"], ["bands", "hpull"]]) scene({ settings: away([g]), health: bw160 }, () => ok(ids(buildSession(today)).some(id => subOf(id) === sub), g));
+    scene({ settings: away(["bands"]), health: bw160 }, () => ok(ids(buildSession(today)).includes("band_row")));
+  });
+  test("away: the first step follows your strength level", () => {
+    const at = w => scene({ settings: away(), health: bw160, sessions: session(ago(5), entry("bench", w, 5)) }, () => movesFor("hpress", today)[0]);
+    eq([at(30), at(115), at(230)], ["incline_pushup", "pushup_feet", "archer_pushup"]);
+  });
+  test("away: topping the range moves up a step, a grinder stays, falling short moves down", () => {
+    const at = (r, eff) => scene({ settings: away(), health: bw160, sessions: awaySess(ago(4), entry("pushup", 0, r, eff)) }, () => movesFor("hpress", today)[0]);
+    eq([at(15, "solid"), at(15, "hard"), at(10, "solid"), at(5, "hard")], ["pushup_feet", "pushup", "pushup", "incline_pushup"]);
+  });
+  test("away: an aching wrist gets the step that loads it least; sharp pain stops pressing on it", () => {
+    const press = sev => scene({ settings: away(), health: bw160, sessions: { ...awaySess(ago(4), entry("pushup_feet", 0, 10)), [today]: { date: today, entries: [], issues: [{ k: "joint:wrist", sev }] } } },
+      () => ids(buildSession(today)).filter(id => ["hpress", "vpress"].includes(subOf(id))));
+    eq(press(2).includes("pushup_feet"), false, "moderate"); ok(press(3).every(id => (JOINT.wrist[id] || 0) * 3 < 1.5), "severe");
+  });
+  test("away: sore quads rest the squat", () => scene({ settings: away(), health: bw160, sessions: { [today]: { date: today, entries: [], issues: [{ k: "sore:quads", sev: 2 }] } } },
+    () => eq(ids(buildSession(today)).filter(id => !isCare(id) && (exById(id).muscles.quads || 0) >= .75), [])));
+  test("away: added load stays home, and comes back with you", () => {
+    const home = session(ago(9), entry("pullup", 25, 5)), it = { ex: "pullup", sets: 3, r: 4, rHi: 10 };
+    scene({ settings: away(["pullupBar"]), health: bw160, sessions: { ...home } }, () => { const st = startNumbers(it, today); eq([st.w, st.r], [0, 10]); eq(newEntry("pullup", today).sets[0].w, 0); });
+    scene({ settings: { unit: "lb" }, health: bw160, sessions: { ...home, ...awaySess(ago(3), entry("pullup", 0, 9)) } }, () => { const st = startNumbers(it, today); eq([st.w, st.r], [25, 5]); });
+  });
+  test("away: routines give way to a built session, and the rotation picks up after the last one done at home", () => {
+    const routines = { a: { id: "a", name: "A", items: [{ ex: "deadlift", sets: 3, r: 5, w: 0 }] }, b: { id: "b", name: "B", items: [{ ex: "bb_row", sets: 3, r: 5, w: 0 }] } };
+    const sessions = { [ago(9)]: { date: ago(9), routine: "a", entries: [entry("deadlift", 50, 5)] }, ...awaySess(ago(3), entry("pushup", 0, 10)) };
+    scene({ routines, sessions, settings: away() }, () => { const p = planDay(today); eq([p.kind, p.routine.id], ["lift", "auto"]); });
+    scene({ routines, sessions, settings: { unit: "lb" } }, () => { const p = planDay(today); eq([p.kind, p.routine.id], ["lift", "b"]); });
+  });
+  test("away: home suggestions never use the away exercises", () => scene({ settings: { unit: "lb", week: { lifts: 3, cardio: 3, cardioMin: 110, mode: "auto" }, equip: { have: [] } }, health: bw160 }, () => {
+    ok(!ids(buildSession(today)).some(id => AWAY_ONLY.has(id))); ok(!similarEx("bench", today).some(e => AWAY_ONLY.has(e.id)));
+    ok(!gearUnlocks(today).some(u => u.alone.some(id => AWAY_ONLY.has(id))));
+  }));
+  test("away: three weeks of high-rep sessions after a normal home month don't set off a joint-load warning", () => {
+    const sessions = {}, settings = away(["table"]);
+    for (let d = 49; d > 21; d -= 7) for (const k of [0, 2, 4]) Object.assign(sessions, session(ago(d - k), entry("deadlift", 100, 6), entry("bench", 100, 8), entry("bb_row", 80, 8), entry("goblet", 40, 10)));
+    scene({ settings, health: bw160, sessions }, () => {
+      const hot = [];
+      for (let d = 21; d >= 1; d--) if (d % 7 === 0 || d % 7 === 5 || d % 7 === 3) {
+        const b = adaptRoutine(buildSession(ago(d)), ago(d)); S.sessions[ago(d)] = { date: ago(d), away: true, routine: "auto", entries: b.items.map(it => { const n = startNumbers(it, ago(d)); return { ex: it.ex, effort: "solid", rHi: it.rHi, sets: sets(0, Math.min(it.rHi, n.r + 2), n.n) }; }) };
+        const jr = jointRatios(ago(d)); for (const j of JOINT_ORDER) if (jr[j].ratio > 1.5 && jr[j].acute > JOINT_FLOOR) hot.push(`${d}:${j} ${jr[j].ratio.toFixed(2)} ${S.sessions[ago(d)].entries.map(x => x.ex + " " + x.sets.length + "x" + x.sets[0].r)}`);
+      }
+      eq(hot, []);
+    });
+  });
+  test("away: a real jump in joint load still warns", () => scene({ settings: away(), health: bw160, sessions: Object.assign({}, ...[1, 2, 3, 4].map(d => awaySess(ago(d), entry("archer_pushup", 0, 12, "solid", 6)))) },
+    () => ok(jointRatios(today).wrist.ratio > 1.5)));
+  const awayPress = (settings, ...rows) => scene({ settings, health: bw160, sessions: Object.assign({}, ...rows) }, () => movesFor("hpress", today)[0]);
+  test("away: easier on purpose (eased or slow) doesn't cost you your step", () => {
+    const top = awaySess(ago(8), entry("pushup_feet", 0, 12));
+    eq(awayPress(away(), top, awaySess(ago(3), { ...entry("incline_pushup", 0, 10), eased: true })), "pushup_feet");
+    eq(awayPress(away(), top, awaySess(ago(3), { ...entry("pushup_feet", 0, 6), slow: { w: [0] } })), "pushup_feet");
+    scene({ settings: away(), health: bw160, sessions: top }, () => eq([isEased("pushup", today), isEased("pushup_feet", today), isEased("archer_pushup", today)], [true, false, false]));
+  });
+  test("away: a loaded backpack counts as harder, not as falling short", () => scene({ settings: away(["pullupBar"]), health: bw160, sessions: awaySess(ago(3), entry("pullup", 25, 3)) },
+    () => eq(movesFor("vpull", today)[0], "pullup")));
+  test("away: a swap takes the new step's rep range; a home swap you can't do away is ignored", () => {
+    const items = [{ ex: "archer_pushup", sets: 3, r: 6, rHi: 12, w: 0 }], pre = to => ({ [today]: { date: today, entries: [], pre: { archer_pushup: to } } });
+    scene({ settings: away(), sessions: pre("pushup") }, () => { const [x] = applyPre(items, today); eq([x.ex, x.r, x.rHi], ["pushup", 8, 15]); });
+    scene({ settings: away(), sessions: pre("bench") }, () => eq(applyPre(items, today)[0].ex, "archer_pushup"));
+  });
+  test("away: a saved routine is swapped to your own steps", () => {
+    const r = { id: "r", name: "R", items: [{ ex: "bench", sets: 3, r: 5, rHi: 8, w: 0 }] };
+    scene({ settings: away(), health: bw160, routines: { r }, sessions: session(ago(6), entry("bench", 230, 5)) }, () => { const x = adaptRoutine(r, today).items.find(i => subOf(i.ex) === "hpress"); eq([x.ex, x.r, x.rHi], ["archer_pushup", 6, 12]); });
+  });
+  test("away: past days follow when it was on, and the last set shown is what you can do there", () => {
+    scene({ settings: { unit: "lb" } }, () => {
+      S.settings.away = awaySwitch(true, ago(6)); eq([awayOn(ago(7)), awayOn(ago(6)), awayOn(today)], [false, true, true]);
+      S.settings.away = awaySwitch(false, ago(1)); eq([awayOn(ago(7)), awayOn(ago(6)), awayOn(ago(2)), awayOn(ago(1)), awayOn(today)], [false, true, true, false, false]);
+      const s = { date: ago(2), entries: [] }; markAway(s); ok(s.away);
+    });
+    scene({ settings: away(["pullupBar"]), health: bw160, sessions: session(ago(9), entry("pullup", 25, 5)) }, () => ok(progression("pullup", today).text.includes("3×10"), progression("pullup", today).text));
+  });
+  test("away: home never asks about away exercises, offers no dead end, and the bar follows you", () => {
+    const ytw = Object.assign({}, ...[12, 14, 16].map(d => awaySess(ago(d), entry("prone_ytw", 0, 12))));
+    scene({ sessions: ytw }, () => eq(droppedLifts(today), []));
+    scene({ settings: { unit: "lb", week: { mode: "auto" }, prefs: { fav: ["pushup_feet"] } } }, () => { openSwap({ pre: "pushup", orig: "pushup", rid: "auto" }); const sh = document.getElementById("sheet");
+      ok(sh.querySelector('[data-act="swap"][data-id="pushup_feet"]'), "offered"); ok(!sh.querySelector('[data-act="swapalways"][data-id="pushup_feet"]'), "dead end"); sh.innerHTML = ""; });
+    const hang = have => scene({ settings: away(have), sessions: { [today]: { date: today, entries: [], issues: [{ k: "joint:shoulder", sev: 1 }] } } }, () => mobilityFor(today).some(m => m[0] === "Dead hang"));
+    eq([hang([]), hang(["pullupBar"])], [false, true]);
+  });
+  test("away: the switch is there after a finished workout too", () => scene({ settings: away(), sessions: { [today]: { ...awaySess(today, entry("pushup", 0, 10))[today], finished: true } } }, () => ok(todayDom().querySelector('[data-act="awaysheet"]'))));
+  test("away: Today shows the switch, the sheet lists the gear, and starting marks the session", () => {
+    scene({ settings: away(["table"]), health: bw160 }, () => {
+      ok(todayDom().querySelector('[data-act="awaysheet"]')); openAway(); const sh = document.getElementById("sheet");
+      eq(sh.querySelector('[data-k="table"]').getAttribute("aria-pressed"), "true"); eq(sh.querySelectorAll('[data-act="awaygear"]').length, 3); sh.innerHTML = "";
+      const s = { entries: [] }; markAway(s); ok(s.away); openSwap({ pre: "pushup", orig: "pushup", rid: "auto" }); ok(!sh.textContent.includes("From now on")); sh.innerHTML = "";
+    });
+  });
+
   const failed = results.filter(r => !r.ok);
   document.title = failed.length ? `${failed.length} FAILED` : "all passed";
   document.getElementById("view").innerHTML = `<pre>${esc(results.map(r => `${r.ok ? "ok  " : "FAIL"} ${r.name}${r.msg ? `\n     ${r.msg}` : ""}`).join("\n"))}\n\n${results.length - failed.length} of ${results.length} passed</pre>`;
